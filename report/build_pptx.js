@@ -274,7 +274,8 @@ s.addChart(pres.charts.BAR, [{ name: '準確率', labels: keys.map(k => k.split(
   catAxisLabelFontSize: 10, catAxisLabelColor: HEX.dk1, catAxisLabelFontFace: '+mn-lt', dataLabelFontFace: '+mn-lt', showLegend: false, showTitle: true, title: '刑種分類準確率（%，越高越好）', titleFontSize: 13, titleColor: HEX.dk2, titleFontFace: '+mn-lt', valAxisMinVal: 50 });
 s.addText('灰＝baseline　藍＝線性模型（M1–M3）　綠＝k-NN／樹模型（M4–M7）　金＝PyTorch ANN（M8–M10）　紫＝綜合集成（M11）', { x: MX, y: 5.9, w: 12, h: 0.4, fontSize: 12, color: HEX.accent3, isTextBox: true, margin: 0, fontFace: FONT });
 const bestM = keys.filter(k => !k.startsWith('M0')).sort((a, b) => R[a].MAE_days - R[b].MAE_days)[0], bestA = keys.filter(k => !k.startsWith('M0')).sort((a, b) => R[b].ACC - R[a].ACC)[0];
-s.addText(`MAE 最低：${bestM}（${n2(R[bestM].MAE_days)} 日）　刑種最準：${bestA}（${pct(R[bestA].ACC)}）`, { x: MX, y: 6.3, w: 12.1, h: 0.45, fontSize: 14, bold: true, color: HEX.dk2, isTextBox: true, margin: 0, fontFace: FONT });
+const bestD = keys.filter(k => !k.startsWith('M0')).sort((a, b) => R[b].DAY_ACC_SNAP - R[a].DAY_ACC_SNAP)[0];
+s.addText(`MAE 最低：${bestM.replace(/^M\d+ /, '')}（${n2(R[bestM].MAE_days)} 日）　刑種最準：${bestA.replace(/^M\d+ /, '')}（${pct(R[bestA].ACC)}）　日數最準：${bestD.replace(/^M\d+ /, '')}（${pct(R[bestD].DAY_ACC_SNAP)}）`, { x: MX, y: 6.3, w: 12.1, h: 0.45, fontSize: 14, bold: true, color: HEX.dk2, isTextBox: true, margin: 0, fontFace: FONT });
 
 s = content('為什麼準確率只有六成多？');
 const JC = M.judge_ceiling;
@@ -370,6 +371,14 @@ const EE = E.econ.effects, ED = E.econ.desc;
 table(s, ['經濟狀況', '平均刑度', '累犯比例', '調整後差異'], ['貧困', '勉持', '小康以上'].map(k => [k, n1(ED[k].days) + ' 日', pct(ED[k].recid, 0), k === '小康以上' ? '基準' : `${sgn(EE[k].pct, 1)}%`]), MX, 4.8, 6.2, [1.4, 1.6, 1.6, 1.6], 13);
 bullets(s, ['**未調整**：小康以上的被告平均刑度最低', '**控制前科、累犯等因素後**：差異幾乎消失', `經濟 × 金額交互作用 ${pfmt(E.econ.interaction_p)}`, '表面差距來自「經濟較差者前科較多」，不是法官依經濟狀況調整'], 7.1, 4.75, 5.6, 2.2, 13);
 note(s, '經濟狀況是使用者要求加入的分析：結論是控制其他因素後幾乎沒有影響，置換重要度也一致。');
+
+const PB = E.probation, PO = PB.outcomes;
+s = content('緩刑 vs 易科罰金：判有期徒刑反而划算？');
+img(s, 'fig32_probation.png', MX, 1.3, 12.1, 4.3, '緩刑與易科罰金');
+bullets(s, [`**緩刑看人不看刑種**：無前科＋已和解 ${pct(PB.rate_by_profile['無前科＋已和解'], 0)} 緩刑，累犯 ${pct(PB.rate_by_profile['累犯'], 1)}`,
+  `**控制其他因素後，有期徒刑緩刑勝算只有拘役的 ${n2(PB.or_pen_vs_detention['有期徒刑'])} 倍**`, `有期徒刑＋緩刑僅 ${n0(PO['有期徒刑＋緩刑'].n)} 件：金額較高、無前科、已和解；替代結果是易科約 ${n0(PO['有期徒刑'].cost / 10000)} 萬元`,
+  '緩刑非免費：保護管束、法治教育、公庫支付；再犯撤銷就要執行'], MX, 5.75, 12.1, 1.2, 13);
+note(s, '回應「有期徒刑＋緩刑不用付錢，好像比拘役易科罰金划算」的疑問：拿到緩刑取決於被告是否初犯與和解，不是刑種。');
 
 s = content('線上量刑預測器：9 種模型即時比較');
 img(s, 'web_screenshot.png', MX, 1.3, 7.4, 5.55, '量刑預測器網頁截圖');

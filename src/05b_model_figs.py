@@ -65,6 +65,22 @@ lgb_r = lgb.Booster(model_file=os.path.join(MOD, 'lgb_reg.txt')); lgb_c = lgb.Bo
 X_tree = np.column_stack([X, C1]).astype(np.float32)
 assert np.allclose(lgb_r.predict(X_tree[te[:200]]), P['M7 LightGBM（調參）']['reg'][te[:200]], atol=1e-5)
 
+# ================= 日數準確率 =================
+# (1) 四捨五入：預測日數四捨五入成整數，與實際換算日數（亦四捨五入）完全相同即算對（拘役 5 日、罰金 5,000 元皆為 5 日）
+# (2) 對齊常見刑度：實際刑度集中在少數「格點」（拘役 10/20/30 日、徒刑 60/90 日…），把預測值對齊到訓練集中出現 ≥30 次、在 log 尺度上最接近的刑度
+true_days = np.round(df.sent_days.to_numpy())
+vc = pd.Series(true_days[tr]).value_counts(); COMMON = np.sort(vc[vc >= 30].index.to_numpy())
+def snap(pred_days):
+    return COMMON[np.abs(np.log1p(pred_days)[:, None] - np.log1p(COMMON)[None, :]).argmin(1)]
+for n in results:
+    pdays = np.expm1(P[n]['reg'][te]); t = true_days[te]
+    results[n]['DAY_ACC'] = float((np.round(pdays) == t).mean())
+    results[n]['DAY_ACC_SNAP'] = float((snap(pdays) == t).mean())
+    results[n]['DAY_WITHIN10'] = float((np.abs(pdays - t) <= np.maximum(1, 0.1 * t)).mean())
+DAY_INFO = {'common_values': COMMON.astype(int).tolist(), 'n_common': int(len(COMMON)), 'share_on_common': float(np.isin(true_days[te], COMMON).mean()),
+            'top_values': [[int(k), int(v)] for k, v in pd.Series(true_days[te]).value_counts().head(10).items()]}
+pd.DataFrame(results).T.to_csv(os.path.join(OUT, 'model_results.csv'), encoding='utf-8-sig')
+
 LIN_NAME, ANN_NAME = 'M2 線性迴歸（含法院）', 'M9 ANN 集成（5 個模型）'
 beta_lin = A['LIN'][LIN_NAME]['beta']
 def lin_pred(Xs_, c_):
@@ -75,13 +91,13 @@ def lin_pred(Xs_, c_):
 R = pd.DataFrame(results).T
 fam = lambda n: GRAY if n.startswith('M0') else SERIES[0] if n[:3].strip() in ('M1', 'M2', 'M3') else SERIES[2] if n[:3].strip() in ('M4', 'M5', 'M6', 'M7') else SERIES[6] if n.startswith('M11') else SERIES[1]
 names = list(R.index); yy = np.arange(len(names))[::-1]
-fig, axes = plt.subplots(1, 3, figsize=(16, 6.2), sharey=True)
-for ax, met, lab, fmt_ in [(axes[0], 'MAE_days', '刑度 MAE（日，越低越好）', '{:.2f}'), (axes[1], 'R2_log', 'R²（log 刑度，越高越好）', '{:.3f}'), (axes[2], 'ACC', '刑種準確率（越高越好）', '{:.1%}')]:
+fig, axes = plt.subplots(1, 4, figsize=(20, 6.2), sharey=True)
+for ax, met, lab, fmt_ in [(axes[0], 'MAE_days', '刑度 MAE（日，越低越好）', '{:.2f}'), (axes[1], 'R2_log', 'R²（log 刑度，越高越好）', '{:.3f}'), (axes[2], 'ACC', '刑種準確率（越高越好）', '{:.1%}'), (axes[3], 'DAY_ACC_SNAP', '日數準確率（對齊常見刑度）', '{:.1%}')]:
     vals = R[met].astype(float)
     ax.barh(yy, vals, color=[fam(n) for n in names], height=0.66)
     for y_, v in zip(yy, vals): ax.text(v, y_, ' ' + fmt_.format(v), va='center', fontsize=8.5)
-    lo = 0 if met != 'ACC' else 0.5
-    ax.set_xlim(lo, vals.max() * 1.15 if met != 'ACC' else vals.max() + 0.06); ax.set_title(lab, fontsize=11.5); ax.grid(axis='y', visible=False)
+    lo = 0.5 if met == 'ACC' else 0
+    ax.set_xlim(lo, vals.max() + 0.06 if met == 'ACC' else vals.max() * 1.2); ax.set_title(lab, fontsize=11.5); ax.grid(axis='y', visible=False)
 axes[0].set_yticks(yy); axes[0].set_yticklabels(names, fontsize=9.5)
 fig.legend(handles=[Line2D([], [], marker='s', lw=0, ms=10, color=c, label=l) for c, l in [(GRAY, 'baseline'), (SERIES[0], '線性模型（NumPy）'), (SERIES[2], '近鄰／樹模型'), (SERIES[1], 'PyTorch ANN'), (SERIES[6], '綜合集成')]],
            loc='upper center', ncol=5, bbox_to_anchor=(0.5, 1.03), fontsize=10)
@@ -317,7 +333,7 @@ json.dump({'results': results, 'time_split': A['TIME_RESULT'], 'best': best_name
            'importance': {r.group: round(r.ann_mae, 3) for r in IMP.itertuples()}, 'importance_full': IMP.round(4).to_dict('records'),
            'base_scores': {'ann': list(base_a), 'lgb': list(base_l)}, 'std_curves': STD_CURVES, 'std_prison': STD_PRISON,
            'split': {'train': len(tr), 'val': len(va), 'test': len(te), 'time_train': A['TIME_RESULT']['n_train'], 'time_test': A['TIME_RESULT']['n_test']},
-           'n_features': len(FEAT_NAMES), 'n_courts': len(COURTS), 'amount_norm': [A['la_mu'], A['la_sd']]},
+           'day_info': DAY_INFO, 'n_features': len(FEAT_NAMES), 'n_courts': len(COURTS), 'amount_norm': [A['la_mu'], A['la_sd']]},
           open(os.path.join(OUT, 'model_stats.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=lambda o: o.tolist() if hasattr(o, 'tolist') else str(o))
 print('best', best_name, 'r_cf_fe', round(r_cf_fe, 3), 'compare', round(COMPARE['mae_diff'], 3), COMPARE['mae_diff_ci'])
 print(IMP.sort_values('ann_mae', ascending=False).round(3).to_string())

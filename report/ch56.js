@@ -99,9 +99,12 @@ def softmax_gd(A, y, epochs=400, lr=0.5):          # NumPy 手刻多元邏輯斯
   add(FIGURE('fig04_amount_vs_sentence.png', '竊取金額與刑種比例、刑度之關係'));
   add(P(`控制累犯、和解、經濟狀況、法院、年度等因素後的迴歸估計顯示：在中位數金額附近，**金額加倍，刑度約增加 ${n1(S.amount_double_effect_pct)}%**；金額增加 10 倍，刑度約增加 ${n0(E.amount_10x_pct)}%。金額的影響是「遞減」的：從 100 元增加到 1,000 元的影響，大於從 1 萬元增加到 10 萬元。`));
   add(H2('6.2 測試集模型比較'));
-  add(TABLE(['模型', 'MAE（日）', '中位絕對誤差', 'R²（log）', '刑種準確率', 'macro-F1'],
-    names.map(k => [k, n2(R[k].MAE_days), n2(R[k].MedAE_days), n3(R[k].R2_log), pct(R[k].ACC), n3(R[k].F1_macro)]),
-    [2.8, 1, 1.1, 1, 1, 1], `測試集（n = ${n0(ts.n_test)}）上各模型之表現`, { size: 17 }));
+  add(TABLE(['模型', 'MAE（日）', 'R²（log）', '刑種準確率', 'macro-F1', '日數準確率（四捨五入）', '日數準確率（對齊常見刑度）'],
+    names.map(k => [k, n2(R[k].MAE_days), n3(R[k].R2_log), pct(R[k].ACC), n3(R[k].F1_macro), pct(R[k].DAY_ACC), pct(R[k].DAY_ACC_SNAP)]),
+    [2.6, 0.9, 0.9, 1, 0.9, 1.2, 1.3], `測試集（n = ${n0(ts.n_test)}）上各模型之表現`, { size: 16 }));
+  const DI = M.day_info, bySnap = names.filter(k => !k.startsWith('M0')).sort((a, b) => R[b].DAY_ACC_SNAP - R[a].DAY_ACC_SNAP);
+  add(P(`**日數準確率**：除了刑種，另外檢查模型能否「猜中天數」。刑度換算成日數後，罰金 5,000 元與拘役 5 日都是 5 日，因此只要日數相同就算對，不論刑種。採兩種算法：（1）**四捨五入**：預測日數四捨五入成整數後與實際相同；（2）**對齊常見刑度**：實際判決集中在少數固定刑度（測試集中最常見的是 ${DI.top_values.slice(0, 6).map(([k]) => `${k} 日`).join('、')}），把預測值對齊到訓練集中出現 30 次以上、最接近的 ${DI.n_common} 種刑度後再比對；測試集中 ${pct(DI.share_on_common)} 的實際刑度落在這些常見值上。`));
+  add(P(`四捨五入後完全命中的比例各模型只有 ${pct(Math.min(...names.filter(k => !k.startsWith('M0')).map(k => R[k].DAY_ACC)))}～${pct(Math.max(...names.map(k => R[k].DAY_ACC)))}，因為預測值是連續的（例如 17.6 日），實際判決卻是 15、20、30 日這類整數格；對齊常見刑度後，命中率最高的是 ${bySnap[0]}（${pct(R[bySnap[0]].DAY_ACC_SNAP)}）。這個指標比刑種準確率嚴格得多：同樣判拘役，20 日與 30 日在刑種上都算對，在日數上則算錯。`));
   add(FIGURE('fig09_model_compare.png', '測試集模型比較'));
   add(P(`所有模型都遠優於平均數 baseline（MAE ${n1(baseR.MAE_days)} 日、準確率 ${pct(baseR.ACC)}）。**刑度預測最準的是 ${byMAE[0]}（MAE ${n2(R[byMAE[0]].MAE_days)} 日）**，其次為 ${byMAE[1]}（${n2(R[byMAE[1]].MAE_days)} 日）與 ${byMAE[2]}（${n2(R[byMAE[2]].MAE_days)} 日）；**刑種分類最準的是 ${byACC[0]}（${pct(R[byACC[0]].ACC)}）**，因為它能從犯罪事實原文讀到規則抽取不到的資訊。`));
   add(B(`**線性 vs 非線性**：加入交互作用項的 M3（${n2(R['M3 交互作用迴歸'].MAE_days)} 日）比一般線性迴歸 M2（${n2(R['M2 線性迴歸（含法院）'].MAE_days)} 日）好，說明「金額 × 情狀」的交互作用確實存在。`));

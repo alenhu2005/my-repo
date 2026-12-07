@@ -19,6 +19,7 @@ A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb')); SK = pickle.loa
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet')).reset_index(drop=True)
 BIN, SRC, ECON, ITEMS, COURTS = A['BIN'], A['SRC'], A['ECON'], A['ITEMS'], A['COURTS']
 tr, te, P, results = A['tr'], A['te'], A['P'], A['results']
+MS = json.load(open(os.path.join(ROOT, 'output', 'model_stats.json'), encoding='utf-8'))
 R6 = lambda x: np.round(np.asarray(x, dtype=np.float64), 6).tolist()
 R4 = lambda x: np.round(np.asarray(x, dtype=np.float64), 4).tolist()
 
@@ -67,7 +68,8 @@ core = {'feat_names': list(A['FEAT_NAMES']), 'bin': BIN, 'src': SRC, 'econ': ECO
         'linear': {'beta': R6(A['LIN']['M2 線性迴歸（含法院）']['beta']), 'W': R6(A['LIN']['M2 線性迴歸（含法院）']['W'])},
         'inter': {'beta': R6(A['beta_i']), 'coef': R6(A['logit_i_coef']), 'intercept': R6(A['logit_i_intercept'])},
         'anns': anns, 'ensemble': A['ENS'], 'models': WEB_MODELS, 'ci': ci_export,
-        'metrics': {n: {k: results[n][k] for k in ['MAE_days', 'R2_log', 'ACC', 'F1_macro']} for n in list(results)},
+        'metrics': {n: {k: MS['results'][n][k] for k in ['MAE_days', 'R2_log', 'ACC', 'F1_macro', 'DAY_ACC', 'DAY_ACC_SNAP']} for n in list(results)},
+        'common_days': MS['day_info']['common_values'],
         'n_train': int(len(tr)), 'n_test': int(len(te)), 'n_total': int(len(df)),
         'check': [{'x': R6(X[i]), 'court': int(cidx[i]), **{n: {'reg': float(P[n]['reg'][i]), 'prob': R6(P[n]['prob'][i])} for n in WEB_MODELS}} for i in CHK]}
 json.dump(core, open(os.path.join(DOCS, 'model.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

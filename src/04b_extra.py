@@ -410,3 +410,50 @@ ax.set_title('控制金額、前科、累犯、和解、法院等因素後', fon
 save(fig, 'fig31_econ.png')
 json.dump(E, open(os.path.join(OUT, 'stats_extra.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
 print('econ', {k: round(v['pct'], 1) for k, v in eff_e.items()}, 'interaction p', E['econ']['interaction_p'])
+
+# ======================= L. 緩刑 vs 易科罰金：判有期徒刑反而划算？ =======================
+df['outcome'] = np.where(df.probation, df.pen_type + '＋緩刑', df.pen_type)
+def _cost(r):
+    if r.probation: return r.prob_pay
+    return r.fine if r.pen_type == '罰金' else r.sent_days * 1000
+df['cost'] = df.apply(_cost, axis=1)
+OC = ['罰金', '拘役', '有期徒刑', '罰金＋緩刑', '拘役＋緩刑', '有期徒刑＋緩刑']
+po = df.groupby('outcome').agg(n=('jid', 'size'), cost=('cost', 'median'), cost_mean=('cost', 'mean'), days=('sent_days', 'median'), amount=('amount', 'median'),
+                               recid=('recidivist', 'mean'), prior=('prior_theft', 'mean'), clean=('clean_record', 'mean'), settled=('settled', 'mean')).reindex(OC)
+pr_rate = df.groupby('pen_type').probation.mean().reindex(['罰金', '拘役', '有期徒刑'])
+prof = np.select([df.recidivist == 1, (df.clean_record == 1) & (df.settled == 1), df.clean_record == 1], ['累犯', '無前科＋已和解', '無前科、未和解'], '其他')
+df['prof'] = prof
+pr_prof = df.groupby('prof').probation.mean().reindex(['累犯', '其他', '無前科、未和解', '無前科＋已和解'])
+pr_prof_type = df.groupby(['prof', 'pen_type']).probation.mean().unstack().reindex(['累犯', '其他', '無前科、未和解', '無前科＋已和解'])[['罰金', '拘役', '有期徒刑']]
+pb = df[df.probation == 1]
+conds = {'保護管束': pb.prob_supervision.mean(), '法治教育': pb.prob_edu.mean(), '向公庫支付': (pb.prob_pay > 0).mean(), '義務勞務': pb.prob_service.mean(), '向被害人支付': pb.prob_compensate.mean()}
+mprob = smf.logit(f'probation ~ {" + ".join(["log_amount"] + BIN)} + C(econ, Treatment("未載明")) + C(pen_type, Treatment("拘役")) + C(court)', data=df.assign(probation=df.probation.astype(int))).fit(disp=0)
+or_pen = {k: float(np.exp(mprob.params[f'C(pen_type, Treatment("拘役"))[T.{k}]'])) for k in ['罰金', '有期徒刑']}
+E['probation'] = {'outcomes': po.round(4).to_dict('index'), 'rate_by_pen': pr_rate.round(4).to_dict(), 'rate_by_profile': pr_prof.round(4).to_dict(),
+                  'rate_by_profile_pen': pr_prof_type.round(4).to_dict('index'), 'conditions': {k: round(float(v), 4) for k, v in conds.items()},
+                  'pay_median': float(pb.prob_pay[pb.prob_pay > 0].median()) if (pb.prob_pay > 0).any() else 0.0, 'n_prob': int(len(pb)),
+                  'rate': float(df.probation.mean()), 'or_pen_vs_detention': or_pen,
+                  'prison_over6': int((df.prison_m > 6).sum()), 'prison_over6_prob': int(((df.prison_m > 6) & (df.probation == 1)).sum())}
+fig, axes = plt.subplots(1, 3, figsize=(16, 5.2), gridspec_kw={'width_ratios': [1.25, 1, 1]})
+ax = axes[0]; yy = np.arange(len(OC))[::-1]
+cols = [PEN_COLORS[o.replace('＋緩刑', '')] for o in OC]
+ax.barh(yy, po.cost / 1000, color=cols, height=0.62, edgecolor=[c for c in cols], hatch=['', '', '', '//', '//', '//'], alpha=1)
+for y_, (o, r) in zip(yy, po.iterrows()):
+    ax.text(r.cost / 1000 + 1, y_, f'{r.cost:,.0f} 元（n={r.n:,.0f}）', va='center', fontsize=9)
+ax.set_yticks(yy); ax.set_yticklabels(OC); ax.grid(axis='y', visible=False); ax.set_xlim(0, po.cost.max() / 1000 * 1.45)
+ax.set_xlabel('判決當下要付的錢（中位數，千元）'); ax.set_title('易科罰金／罰金要付錢，緩刑通常不用', fontsize=11.5)
+ax = axes[1]; x = np.arange(len(OC))
+for k, (col, lab, c) in enumerate([('recid', '累犯', SERIES[6]), ('clean', '無前科', SERIES[3]), ('settled', '已和解', SERIES[4])]):
+    ax.bar(x + (k - 1) * 0.27, po[col] * 100, width=0.25, color=c, label=lab)
+ax.set_xticks(x); ax.set_xticklabels([o.replace('＋', '\n＋') for o in OC], fontsize=8.5); ax.set_ylabel('%'); ax.legend(fontsize=9); ax.grid(axis='x', visible=False)
+ax.set_title('拿到緩刑的人：幾乎都無前科、多半已和解', fontsize=11.5)
+ax = axes[2]; px = np.arange(len(pr_prof_type))
+for k, t in enumerate(['罰金', '拘役', '有期徒刑']):
+    ax.bar(px + (k - 1) * 0.27, pr_prof_type[t] * 100, width=0.25, color=PEN_COLORS[t], label=t)
+    for xi, v in zip(px, pr_prof_type[t]):
+        if not np.isnan(v): ax.text(xi + (k - 1) * 0.27, v * 100 + 1, f'{v:.0%}', ha='center', fontsize=7.5)
+ax.set_xticks(px); ax.set_xticklabels([t.replace('、', '\n').replace('＋', '\n＋') for t in pr_prof_type.index], fontsize=9); ax.set_ylabel('緩刑比例（%）'); ax.legend(fontsize=9, title='宣告刑'); ax.grid(axis='x', visible=False)
+ax.set_title('同樣條件的被告，不同刑種的緩刑比例', fontsize=11.5)
+save(fig, 'fig32_probation.png')
+json.dump(E, open(os.path.join(OUT, 'stats_extra.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
+print('probation', E['probation']['rate_by_pen'], E['probation']['rate_by_profile'], E['probation']['or_pen_vs_detention'])

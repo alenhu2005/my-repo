@@ -171,6 +171,13 @@ def parse_doc(court, d):
     rec['exec_yike'] = bool(ex and '易科罰金' in ex.group(5))
     rec['main_yike'] = '易科罰金' in first_sentence_after(main)
     rec['probation_any'] = '緩刑' in main
+    # 緩刑附條件（刑法第74條第2項）
+    mp = re.search(r'向公庫支付(?:新臺幣)?(%s)元' % NUM_RE, main)
+    rec['prob_pay'] = cn2num(mp.group(1)) if mp else 0.0
+    rec['prob_supervision'] = '保護管束' in main
+    rec['prob_edu'] = '法治教育' in main
+    rec['prob_service'] = '義務勞務' in main
+    rec['prob_compensate'] = bool(re.search(r'緩刑[^。]*向(?:被害人|告訴人)[^。]{0,20}支付', main))
     # 加重竊盜：「犯加重竊盜罪」，或寫成「侵入住宅／攜帶兇器／結夥三人以上／毀越門窗…而犯竊盜罪」（刑法第321條各款）
     rec['flag_aggravated'] = ('加重竊盜' in main) or bool(re.search(r'(?:侵入|攜帶兇器|結夥|毀越|毀壞|踰越|安全設備|乘火災|乘水災|災害|車站|港埠|航空站|埠頭|住宅|門窗|牆垣)[^，。；]{0,14}?而犯竊盜罪', main))
     rec['flag_attempt'] = '未遂' in main

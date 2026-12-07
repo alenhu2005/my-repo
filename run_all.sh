@@ -16,3 +16,4 @@ python3 09_validate_system.py
 cd ../report
 export NODE_PATH=$PWD/node_modules:/usr/local/lib/node_modules_global
 for v in 0 1; do NAMED=$v node build_docx.js; NAMED=$v node build_pptx.js; done
+cd ../src && python3 10_update_readme.py

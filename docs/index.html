@@ -119,7 +119,7 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
     <div class="card" style="margin-top:16px">
       <h2>全部 9 種模型的預測</h2>
       <table class="all" id="allTable"></table>
-      <p class="note" style="margin-top:8px">刑種機率條：<span class="mini" style="display:inline-flex;width:120px;vertical-align:middle"><span class="pen0" style="width:33%"></span><span class="pen1" style="width:34%"></span><span class="pen2" style="width:33%"></span></span>　由左至右為罰金、拘役、有期徒刑。測試集表現為模型在未參與訓練的 <span id="nTest">–</span> 筆判決上的成績。</p>
+      <p class="note" style="margin-top:8px">刑種機率條：<span class="mini" style="display:inline-flex;width:120px;vertical-align:middle"><span class="pen0" style="width:33%"></span><span class="pen1" style="width:34%"></span><span class="pen2" style="width:33%"></span></span>　由左至右為罰金、拘役、有期徒刑。測試集表現為模型在未參與訓練的 <span id="nTest">–</span> 筆判決上的成績；日數準確率為預測日數對齊最接近的常見刑度後，與實際換算日數完全相同的比例（罰金 5,000 元與拘役 5 日都算 5 日）。</p>
     </div>
 
     <div class="charts">
@@ -329,14 +329,14 @@ function render() {
   });
   const maxD = Math.max(...M.models.map(n => toDays(P[n].reg)));
   const color = (n) => n === 'M2 線性迴歸（含法院）' ? 'var(--lin)' : n === 'M9 ANN 集成（5 個模型）' ? 'var(--ann)' : n === 'M11 綜合集成' ? 'var(--ens)' : 'var(--other)';
-  $('allTable').innerHTML = `<tr><th>模型</th><th>預測刑度</th><th>95% 信賴區間</th><th>最可能刑種</th><th>刑種機率</th><th>測試集 MAE</th><th>刑種準確率</th></tr>` + M.models.map(n => {
+  $('allTable').innerHTML = `<tr><th>模型</th><th>預測刑度</th><th>95% 信賴區間</th><th>最可能刑種</th><th>刑種機率</th><th>測試集 MAE</th><th>刑種準確率</th><th title="預測日數對齊最接近的常見刑度後，與實際日數相同的比例（罰金 5,000 元與拘役 5 日皆為 5 日）">日數準確率</th></tr>` + M.models.map(n => {
     const r = P[n], d = toDays(r.reg), cls = r.prob.indexOf(Math.max(...r.prob)), m = M.metrics[n];
     return `<tr><td><span class="swatch" style="background:${color(n)};margin-right:6px"></span>${SHORT[n]}</td>
       <td class="days">${fmt(d, d < 10 ? 1 : 0)} 日<span class="daybar" style="width:${Math.round(60 * d / maxD)}px;background:${color(n)}"></span></td>
       <td>${(([lo, hi]) => `${fmt(lo, lo < 10 ? 1 : 0)}～${fmt(hi, hi < 10 ? 1 : 0)}`)(ciDays(n, r.reg, ctx))} 日</td>
       <td>${PEN[cls]} ${(r.prob[cls] * 100).toFixed(0)}%</td>
       <td><div class="mini" title="罰金 ${(r.prob[0] * 100).toFixed(0)}%｜拘役 ${(r.prob[1] * 100).toFixed(0)}%｜有期徒刑 ${(r.prob[2] * 100).toFixed(0)}%">${r.prob.map((p, k) => `<span class="pen${k}" style="width:${(p * 100).toFixed(1)}%"></span>`).join('')}</div></td>
-      <td>${fmt(m.MAE_days, 2)} 日</td><td>${fmt(m.ACC * 100, 1)}%</td></tr>`;
+      <td>${fmt(m.MAE_days, 2)} 日</td><td>${fmt(m.ACC * 100, 1)}%</td><td>${fmt(m.DAY_ACC_SNAP * 100, 1)}%</td></tr>`;
   }).join('');
   drawCourts(); drawAmount();
 }
