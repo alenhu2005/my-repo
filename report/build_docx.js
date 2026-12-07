@@ -384,6 +384,7 @@ add(TABLE(['檔案', '功能', '主要套件'], [
   ['src/05_model.py', '12 個模型的訓練與調參（NumPy 線性／交互作用迴歸、k-NN、隨機森林、HistGB、LightGBM、PyTorch ANN 與集成）', 'NumPy、scikit-learn、LightGBM、PyTorch'],
   ['src/05b_model_figs.py', '模型比較圖、迴歸 vs ANN、法院反事實模擬、置換重要度、法官上限實驗', 'PyTorch、LightGBM、SciPy'],
   ['src/05c_export_web.py', '匯出網頁版模型參數（JSON）', 'NumPy'],
+  ['src/05d_ci.py', '網頁版平均刑度 95% 信賴區間（解析解＋bootstrap）', 'NumPy、LightGBM、PyTorch'],
   ['src/06_diagrams.py', '流程圖與 ANN 架構圖', 'matplotlib'],
   ['src/07_preprocess.py', '前處理說明圖表與統計（含易科罰金、易服勞役）', 'pandas'],
   ['src/09_validate_system.py', '與司法院事實型量刑資訊系統交叉驗證', 'pandas'],

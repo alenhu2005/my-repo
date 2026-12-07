@@ -8,7 +8,7 @@
 
 👉 **https://alenhu2005.github.io/my-repo/**
 
-輸入竊取金額（滑桿）、竊取標的、審理法院、經濟狀況與 16 項量刑情狀，即時比較 9 種模型（線性迴歸、交互作用迴歸、k-NN、隨機森林、HistGB、LightGBM、ANN、ANN 集成、綜合集成）的預測刑度、95% 預測區間與刑種機率，
+輸入竊取金額（滑桿）、竊取標的、審理法院、經濟狀況與 16 項量刑情狀，即時比較 9 種模型（線性迴歸、交互作用迴歸、k-NN、隨機森林、HistGB、LightGBM、ANN、ANN 集成、綜合集成）的預測刑度、平均刑度的 95% 信賴區間與刑種機率，
 並顯示「同樣案件換一個法院」與「金額變化」的預測曲線。模型參數匯出為 `docs/*.json`，預測完全在瀏覽器內計算。
 
 ## 主要結果
@@ -53,6 +53,7 @@ src/
   05_model.py           12 個模型的訓練與調參（NumPy、scikit-learn、LightGBM、PyTorch）
   05b_model_figs.py     模型比較、迴歸 vs ANN、法院反事實、置換重要度、法官上限實驗
   05c_export_web.py     匯出網頁版模型
+  05d_ci.py             平均刑度 95% 信賴區間（解析解＋bootstrap）
   06_diagrams.py        流程圖與 ANN 架構圖
   07_preprocess.py      前處理說明圖表
   08_manual_sample.py   人工抽查抽樣

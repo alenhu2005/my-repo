@@ -139,11 +139,11 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
         <h2>關於模型</h2>
         <p class="note" id="aboutText"></p>
         <details><summary>如何換算「刑度（日）」？</summary>
-          <p class="note">模型以「日」為單位預測刑度：有期徒刑 1 月 = 30 日、拘役 X 日 = X 日、罰金依易服勞役標準（1,000 元折算 1 日）換算。有期徒刑 6 個月以下與拘役通常得易科罰金（多為每日 1,000 元），因此「刑度（日）」大致等於「若以金錢處理約為幾千元」。預測值為同類案件的典型刑度（中位數附近）。</p>
+          <p class="note">模型以「日」為單位預測刑度：有期徒刑 1 月 = 30 日、拘役 X 日 = X 日、罰金依易服勞役標準（1,000 元折算 1 日）換算。有期徒刑 6 個月以下與拘役通常得易科罰金（多為每日 1,000 元），因此「刑度（日）」大致等於「若以金錢處理約為幾千元」。</p>
         </details>
-        <details open><summary>「95% 預測區間」是什麼意思？</summary>
-          <p class="note">和你輸入的條件相同的判決中，大約 95% 的實際刑度會落在這個天數範圍內。區間由模型在驗證集上「預測與實際的誤差」分布（2.5% 與 97.5% 分位數）換算而來，並在未參與訓練的測試集上檢查：各模型的實際覆蓋率為 <span id="coverText">–</span>。區間很寬，代表判決書未記載的因素（如前科次數、法官個人風格）仍會造成相當大的差異。<br>
-          注意這是「預測區間」（單一案件會判幾天），不是「信賴區間」（平均刑度的不確定性，範圍會窄很多）。</p>
+        <details open><summary>「95% 信賴區間」是什麼意思？</summary>
+          <p class="note">和你輸入的條件相同的案件，其<b>平均刑度</b>有 95% 的把握落在這個範圍內。線性迴歸與交互作用迴歸以公式計算（Var = x′Σx）；其他模型以 bootstrap（重抽訓練資料 <span id="ciB">–</span> 次並重新訓練）估計預測的不確定性；彈性越大的模型對資料變動越敏感，區間也越寬。訓練資料超過兩萬筆，所以平均值估計得相當精確。<br>
+          注意：這是「平均刑度」的範圍；個別案件因判決書未記載的因素（前科次數、法官風格等），實際刑度的差異會比這大得多。</p>
         </details>
         <details><summary>為什麼沒有「判決年度」？</summary>
           <p class="note">預測的對象是未來的案件。訓練資料中的年度只能讓模型記住過去某一年的平均水準，無法外推到未來，因此網頁版模型不使用年度，以 2019–2026 年整體資料學習量刑規律。</p>
@@ -259,6 +259,18 @@ function predictAll(amount, court, item, econ, flags, only) {
   if (want('M11 綜合集成')) out['M11 綜合集成'] = avg(M.ensemble.map(n => out[n]));
   return out;
 }
+// ===== 平均刑度的 95% 信賴區間 =====
+function quad(v, S) { let s = 0; for (let i = 0; i < v.length; i++) { let t = 0; const Si = S[i]; for (let j = 0; j < v.length; j++) t += Si[j] * v[j]; s += v[i] * t; } return s; }
+function ciCtx(amount, court, item, econ, flags) {
+  const xs = stdX(rawX(amount, flags, econ, item)), ci = M.courts.indexOf(court);
+  const seLin = Math.sqrt(quad([1, ...xs, ...onehot(ci).slice(1)], M.ci.cov_lin));
+  const seInt = Math.sqrt(quad([1, ...interFeat(xs, ci)], M.ci.cov_int));
+  return { seLin, seInt };
+}
+function ciDays(n, reg, ctx) {
+  const se = n === 'M2 線性迴歸（含法院）' ? ctx.seLin : n === 'M3 交互作用迴歸' ? ctx.seInt : M.ci.k[n];   // 其他模型：bootstrap 標準誤（log 尺度）
+  return [toDays(reg - 1.96 * se), toDays(reg + 1.96 * se)];
+}
 function verdictText(days, cls) {
   if (cls === 0) return `罰金約 <b>${fmt(Math.max(1, Math.round(days)) * 1000)}</b> 元`;
   if (cls === 1) return `拘役約 <b>${fmt(Math.min(Math.max(1, Math.round(days)), 120))}</b> 日`;
@@ -296,7 +308,7 @@ function buildUI() {
     <b>ANN</b> 以 PyTorch 訓練（隱藏層 ${M.anns[0].layers.map(l => l.b.length).join('-')}、法院 Embedding、多任務學習），<b>ANN 集成</b>為 5 個不同亂數種子的 ANN 平均；<b>綜合集成</b>為驗證集表現最好的 ${ens} 平均。
     所有預測都在瀏覽器內以匯出的模型參數計算。`;
   $('nTotal').textContent = fmt(M.n_total); $('nTest').textContent = fmt(M.n_test);
-  const cv = Object.values(M.pi_cover); $('coverText').textContent = `${fmt(Math.min(...cv) * 100, 1)}%～${fmt(Math.max(...cv) * 100, 1)}%`;
+  $('ciB').textContent = M.ci.B;
 }
 function render() {
   $('amount').value = amtToSlider(state.amount); $('amountVal').innerHTML = `${fmt(state.amount)} <small>元</small>`;
@@ -305,21 +317,23 @@ function render() {
   document.querySelectorAll('input[data-flag]').forEach(cb => { cb.checked = !!state.flags[cb.dataset.flag]; cb.parentElement.classList.toggle('on', cb.checked); });
   $('smallWarn').style.display = M.court_n[M.courts.indexOf(state.court)] < 100 ? 'block' : 'none';
   const P = predictAll(state.amount, state.court, state.item, state.econ, state.flags);
+  const ctx = ciCtx(state.amount, state.court, state.item, state.econ, state.flags);
   HERO.forEach(([n], i) => {
-    const r = P[n], d = toDays(r.reg), cls = r.prob.indexOf(Math.max(...r.prob)), q = M.res_q[n], el = $('hero' + i);
+    const r = P[n], d = toDays(r.reg), cls = r.prob.indexOf(Math.max(...r.prob)), el = $('hero' + i);
     el.querySelector('.big').innerHTML = `${fmt(d, d < 10 ? 1 : 0)} <small>日</small>`;
-    el.querySelector('.sub').innerHTML = `95% 預測區間：<b>${fmt(toDays(r.reg + q[0]))}～${fmt(toDays(r.reg + q[1]))} 日</b>`;
-    el.querySelector('.sub').title = '條件相同的判決中，約 95% 的實際刑度落在此範圍';
+    const [lo, hi] = ciDays(n, r.reg, ctx);
+    el.querySelector('.sub').innerHTML = `95% 信賴區間：<b>${fmt(lo, lo < 10 ? 1 : 0)}～${fmt(hi, hi < 10 ? 1 : 0)} 日</b>`;
+    el.querySelector('.sub').title = '同類案件平均刑度的 95% 信賴區間';
     el.querySelector('.verdict').innerHTML = `最可能：${PEN[cls]}，${verdictText(d, cls)}`;
     el.querySelector('.probs').innerHTML = PEN.map((p, k) => `<div class="prob ${k === cls ? 'max' : ''}"><span>${p}</span><div class="track"><div class="fill" style="width:${(r.prob[k] * 100).toFixed(1)}%"></div></div><span class="pv">${(r.prob[k] * 100).toFixed(0)}%</span></div>`).join('');
   });
   const maxD = Math.max(...M.models.map(n => toDays(P[n].reg)));
   const color = (n) => n === 'M2 線性迴歸（含法院）' ? 'var(--lin)' : n === 'M9 ANN 集成（5 個模型）' ? 'var(--ann)' : n === 'M11 綜合集成' ? 'var(--ens)' : 'var(--other)';
-  $('allTable').innerHTML = `<tr><th>模型</th><th>預測刑度</th><th>95% 預測區間</th><th>最可能刑種</th><th>刑種機率</th><th>測試集 MAE</th><th>刑種準確率</th></tr>` + M.models.map(n => {
+  $('allTable').innerHTML = `<tr><th>模型</th><th>預測刑度</th><th>95% 信賴區間</th><th>最可能刑種</th><th>刑種機率</th><th>測試集 MAE</th><th>刑種準確率</th></tr>` + M.models.map(n => {
     const r = P[n], d = toDays(r.reg), cls = r.prob.indexOf(Math.max(...r.prob)), m = M.metrics[n];
     return `<tr><td><span class="swatch" style="background:${color(n)};margin-right:6px"></span>${SHORT[n]}</td>
       <td class="days">${fmt(d, d < 10 ? 1 : 0)} 日<span class="daybar" style="width:${Math.round(60 * d / maxD)}px;background:${color(n)}"></span></td>
-      <td>${fmt(toDays(r.reg + M.res_q[n][0]))}～${fmt(toDays(r.reg + M.res_q[n][1]))} 日</td>
+      <td>${(([lo, hi]) => `${fmt(lo, lo < 10 ? 1 : 0)}～${fmt(hi, hi < 10 ? 1 : 0)}`)(ciDays(n, r.reg, ctx))} 日</td>
       <td>${PEN[cls]} ${(r.prob[cls] * 100).toFixed(0)}%</td>
       <td><div class="mini" title="罰金 ${(r.prob[0] * 100).toFixed(0)}%｜拘役 ${(r.prob[1] * 100).toFixed(0)}%｜有期徒刑 ${(r.prob[2] * 100).toFixed(0)}%">${r.prob.map((p, k) => `<span class="pen${k}" style="width:${(p * 100).toFixed(1)}%"></span>`).join('')}</div></td>
       <td>${fmt(m.MAE_days, 2)} 日</td><td>${fmt(m.ACC * 100, 1)}%</td></tr>`;

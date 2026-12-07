@@ -377,7 +377,7 @@ s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.35, y: 1.3, w: 4.35, h: 5.55, f
 s.addImage({ path: path.join(FIG, 'qr_web.png'), x: 9.33, y: 1.5, w: 2.4, h: 2.4, altText: '量刑預測器網址 QR code', objectName: 'qr-web', hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } });
 s.addText('手機掃描，立即試用', { x: 8.5, y: 3.95, w: 4.05, h: 0.35, fontSize: 13, color: HEX.accent3, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
 s.addText([{ text: WEB_URL, options: { hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } } }], { x: 8.5, y: 4.3, w: 4.05, h: 0.4, fontSize: 14, bold: true, color: HEX.accent2, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
-bullets(s, ['金額滑桿、標的、法院、經濟、16 項情狀', '9 種模型＋95% 預測區間', '同案件換 19 所法院的預測', '全部在瀏覽器內計算'], 8.6, 4.85, 3.95, 1.9, 13);
+bullets(s, ['金額滑桿、標的、法院、經濟、16 項情狀', '9 種模型＋平均刑度 95% 信賴區間', '同案件換 19 所法院的預測', '全部在瀏覽器內計算'], 8.6, 4.85, 3.95, 1.9, 13);
 note(s, '現場可以請台下掃 QR code，或直接示範：把金額從 1 千拉到 1 萬、勾選累犯、切換法院，看兩個模型的預測怎麼變。');
 
 // ===== 結論 =====
