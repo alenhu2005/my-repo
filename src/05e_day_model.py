@@ -1,14 +1,14 @@
 """
-05e_day_model.py — M12 天數分類模型：直接猜「會判幾天」
+05e_day_model.py — M6 天數分類模型：直接猜「會判幾天」
 
-迴歸模型（M1–M11）預測的是平均刑度，例如 23.7 日；但法官幾乎只判 10、15、20、30 日這類整數，
-所以把迴歸預測四捨五入後，完全猜中天數的比例只有 3%～5%。
+迴歸模型（M1–M5）預測的是平均刑度，例如 23.7 日；但法官幾乎只判 10、15、20、30 日這類整數，
+所以把迴歸預測四捨五入後，完全猜中天數的比例只有約 3%。
 本程式把「判幾天」當成分類問題：類別＝訓練集中出現 30 次以上的刑度（換算日數），
 模型輸出每一種天數的機率，取機率最高者為預測。
 
   - LightGBM 多分類（隨機搜尋 14 組超參數，以驗證集準確率挑選）
   - PyTorch ANN 分類（5 組結構，以驗證集挑選，再用 5 個種子集成）
-  - M12 = 兩者機率各占一半的平均（權重事先固定，不以測試集調整）
+  - M6 = 兩者機率各占一半的平均（權重事先固定，不以測試集調整）
 
 輸出：models/day_lgb.txt、models/day_ann_seed*.pt、output/day_model.json、
       figures/fig33_day_accuracy.png、docs/day.json（網頁用）
@@ -100,11 +100,11 @@ def tol_table(pred, idx):
     r = np.round(pred).astype(float); tt = t[idx]; e = np.abs(r - tt)
     return {'exact': float((e == 0).mean()), 'pm1': float((e <= 1).mean()), 'pm3': float((e <= 3).mean()), 'pm5': float((e <= 5).mean()), 'pm10': float((e <= 10).mean()),
             'pct10': float((e <= 0.1 * tt).mean()), 'pct20': float((e <= 0.2 * tt).mean()), 'pct30': float((e <= 0.3 * tt).mean()), 'pct50': float((e <= 0.5 * tt).mean()),
-            'x2': float(((r >= 0.5 * tt) & (r <= 2 * tt)).mean())}
+            'x2': float(((r >= 0.5 * tt) & (r <= 2 * tt)).mean()), 'tol': float((e <= np.maximum(10, 0.5 * tt)).mean())}
 TOL = {n: tol_table(np.expm1(P[n]['reg'][te]), te) for n in A['results']}
 MODE = int(vc.index[0])   # 訓練集最常見的刑度
 TOL['一律猜最常見刑度（%d 日）' % MODE] = tol_table(np.full(len(te), MODE), te)
-D12 = {'LightGBM 分類': pL, 'ANN 分類（5 種子集成）': pA, 'M12 天數分類模型': pM}
+D12 = {'LightGBM 分類': pL, 'ANN 分類（5 種子集成）': pA, 'M6 天數分類模型': pM}
 for n, p in D12.items(): TOL[n] = tol_table(COMMON[p[te].argmax(1)], te)
 top3 = lambda p, idx: float((COMMON[np.argsort(-p[idx], 1)[:, :3]] == t[idx][:, None]).any(1).mean())
 # 預測機率的可靠度：最高機率 vs 實際命中率（分 5 組）
@@ -119,36 +119,49 @@ mJ = lgb.LGBMClassifier(objective='multiclass', n_estimators=3000, subsample=0.8
 mJ.fit(XJ[tr], lab[tr], eval_X=(XJ[va],), eval_y=(lab[va],), categorical_feature=[XJ.shape[1] - 1], callbacks=[lgb.early_stopping(80, verbose=False)])
 judge_acc = acc(mJ.predict_proba(XJ[te]), te)
 
+# ---- 上限參考：條件完全相同的案件，法官判的天數有多分散 ----
+dg = df.assign(d=t, amt_bin=pd.cut(df.amount, [0, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000, 1e9]))
+GK = ['court', 'amt_bin', 'econ', 'item_cat'] + BIN
+big = dg[dg.groupby(GK, observed=True).d.transform('size') >= 20]; grp = big.groupby(GK, observed=True)
+top_share = grp.d.agg(lambda s: s.value_counts(normalize=True).iloc[0]); gsize = grp.size()
+k0 = gsize.idxmax(); g0 = grp.get_group(k0)
+SAME = {'n_groups': int(len(gsize)), 'n_cases': int(gsize.sum()), 'top_share': float((top_share * gsize).sum() / gsize.sum()),
+        'median_distinct': float(grp.d.nunique().median()),
+        'example': {'court': g0.court_name.iloc[0], 'amt_bin': str(k0[1]), 'item': k0[3], 'flags': [b for b, v in zip(BIN, k0[4:]) if v], 'n': int(len(g0)),
+                    'days': [[int(k), int(v)] for k, v in g0.d.value_counts().items()], 'pen': g0.pen_type.value_counts().to_dict()}}
+print('same-case ceiling', SAME['top_share'], SAME['n_groups'], SAME['example'])
+
 # 範例：測試集前幾筆
 ex = []
 for i in te[:8]:
     o = np.argsort(-pM[i])[:3]
     ex.append({'actual': int(t[i]), 'pen': df.pen_type.iloc[i], 'amount': float(df.amount.iloc[i]), 'court': df.court_name.iloc[i],
-               'reg_pred': float(np.expm1(P['M11 綜合集成']['reg'][i])), 'top3': [[int(COMMON[k]), float(pM[i, k])] for k in o]})
+               'reg_pred': float(np.expm1(P['M5 綜合集成']['reg'][i])), 'top3': [[int(COMMON[k]), float(pM[i, k])] for k in o]})
 
 R = {'common': COMMON.astype(int).tolist(), 'n_common': K, 'share_on_common_test': float(np.isin(t[te], COMMON).mean()), 'mode_days': MODE,
      'top_values_test': [[int(k), int(v)] for k, v in pd.Series(t[te]).value_counts().head(10).items()],
      'lgb_hp': LGB_HP, 'lgb_iters': int(mL.best_iteration_), 'lgb_search': search, 'ann_cfg': {**ANN_CFG, 'hidden': list(ANN_CFG['hidden'])}, 'ann_search': ann_search, 'w_lgb': W_LGB,
      'acc': {n: {'val': acc(p[va], va), 'test': acc(p[te], te), 'top3': top3(p, te)} for n, p in D12.items()},
-     'judge_ceiling_acc': judge_acc, 'tolerance': TOL, 'calibration': calib, 'examples': ex, 'n_test': int(len(te))}
+     'judge_ceiling_acc': judge_acc, 'same_case': SAME, 'tolerance': TOL, 'calibration': calib, 'examples': ex, 'n_test': int(len(te))}
 json.dump(R, open(os.path.join(OUT, 'day_model.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 for n, v in R['acc'].items(): print(f'{n}: val {v["val"]:.4f} test {v["test"]:.4f} top3 {v["top3"]:.4f}')
 print('judge ceiling', judge_acc)
 
 # ---------------- 圖：各種誤差範圍的命中率 ----------------
 fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), gridspec_kw={'width_ratios': [1.5, 1]})
-keys = [('exact', '完全相同'), ('pm1', '±1日'), ('pm3', '±3日'), ('pm5', '±5日'), ('pm10', '±10日'), ('pct20', '±20%'), ('pct50', '±50%')]
-show = [('一律猜最常見刑度（%d 日）' % MODE, GRAY, '一律猜 %d 日' % MODE), ('M2 線性迴歸（含法院）', SERIES[0], 'M2 線性迴歸'),
-        ('M9 ANN 集成（5 個模型）', SERIES[1], 'M9 ANN 集成'), ('M11 綜合集成', SERIES[3], 'M11 綜合集成'), ('M12 天數分類模型', SERIES[2], 'M12 天數分類')]
+keys = [('exact', '完全相同'), ('pm5', '±5日'), ('pm10', '±10日'), ('pct50', '±50%'), ('tol', '±10日或±50%\n（本報告採用）')]
+show = [('一律猜最常見刑度（%d 日）' % MODE, GRAY, '一律猜 %d 日' % MODE), ('M1 線性迴歸（含法院）', SERIES[0], 'M1 線性迴歸'),
+        ('M4 ANN 集成（5 個模型）', SERIES[1], 'M4 ANN 集成'), ('M5 綜合集成', SERIES[3], 'M5 綜合集成'), ('M6 天數分類模型', SERIES[2], 'M6 天數分類')]
 ax = axes[0]; w = 0.16; xx = np.arange(len(keys))
 for j, (n, c, lbl) in enumerate(show):
     vals = [TOL[n][k] * 100 for k, _ in keys]
     ax.bar(xx + (j - 2) * w, vals, w, color=c, label=lbl)
-    if n == 'M12 天數分類模型': ax.text(xx[0] + (j - 2) * w, vals[0] + 1, f'{vals[0]:.1f}%', ha='center', fontsize=9, color=TEXT)
-ax.set_xticks(xx); ax.set_xticklabels([l for _, l in keys]); ax.set_ylabel('測試集命中率（%）'); ax.set_title('預測天數與實際天數的差距在範圍內的比例')
+    if n == 'M6 天數分類模型': ax.text(xx[0] + (j - 2) * w, vals[0] + 1, f'{vals[0]:.1f}%', ha='center', fontsize=9, color=TEXT)
+    if n == 'M5 綜合集成': ax.text(xx[-1] + (j - 2) * w, vals[-1] + 1, f'{vals[-1]:.1f}%', ha='center', fontsize=9, color=TEXT)
+ax.set_xticks(xx); ax.set_xticklabels([l for _, l in keys]); ax.set_ylabel('測試集命中率（%）'); ax.set_title('預測天數與實際天數的差距在範圍內的比例'); ax.set_ylim(0, 85)
 ax.legend(ncol=3, fontsize=9, loc='upper left')
 ax = axes[1]
-nm = ['LightGBM 分類', 'ANN 分類（5 種子集成）', 'M12 天數分類模型']; lb = ['LightGBM\n分類', 'ANN 分類\n（5 種子）', 'M12\n兩者平均']
+nm = ['LightGBM 分類', 'ANN 分類（5 種子集成）', 'M6 天數分類模型']; lb = ['LightGBM\n分類', 'ANN 分類\n（5 種子）', 'M6\n兩者平均']
 t1 = [R['acc'][n]['test'] * 100 for n in nm]; t3 = [R['acc'][n]['top3'] * 100 for n in nm]
 xx = np.arange(3); ax.bar(xx - 0.18, t1, 0.36, color=SERIES[2], label='第一猜中'); ax.bar(xx + 0.18, t3, 0.36, color=BLUE_RAMP[2], label='前三猜中')
 for i in range(3):
@@ -179,7 +192,7 @@ for m in nets:
     nets_js.append({'emb': R6(s['court_emb.weight']), 'layers': layers, 'W': R6(s['head.weight']), 'b': R6(s['head.bias'])})
 CHK = te[:40]
 web = {'common': COMMON.astype(int).tolist(), 'w_lgb': W_LGB, 'lgb': lgb_flat(mL.booster_), 'anns': nets_js,
-       'acc': {'test': R['acc']['M12 天數分類模型']['test'], 'top3': R['acc']['M12 天數分類模型']['top3'], 'n_test': int(len(te))},
+       'acc': {'test': R['acc']['M6 天數分類模型']['test'], 'top3': R['acc']['M6 天數分類模型']['top3'], 'n_test': int(len(te))},
        'check': [{'i': int(i), 'p': R6(pM[i])} for i in CHK]}
 # Python 端自我驗證：手動走樹＝套件機率
 def walk_raw(trees, x):

@@ -1,8 +1,8 @@
 """
 05d_ci.py — 估計「平均刑度」的 95% 信賴區間（網頁版使用）
 
-- 線性迴歸（M2）、交互作用迴歸（M3）：解析解，Var(x'β) = x' Σ x，Σ = σ²(A'A + λI)⁻¹
-- 其他模型：bootstrap（重抽訓練資料 B=20 次、固定超參數重新訓練），計算 300 筆測試案件預測值（log 尺度）的標準差，
+- 線性迴歸（M1）、交互作用迴歸（M2）：解析解，Var(x'β) = x' Σ x，Σ = σ²(A'A + λI)⁻¹
+- LightGBM（M3）、ANN 集成（M4）、綜合集成（M5）：bootstrap（重抽訓練資料 B=20 次、固定超參數重新訓練），計算 300 筆測試案件預測值（log 尺度）的標準差，
   檢查發現這些模型的標準誤與線性迴歸的標準誤幾乎不相關（不隨案件條件同步變化），
   因此網頁以各模型 bootstrap 標準誤（log 尺度）的中位數作為固定值：CI = 預測值 ×/÷ exp(1.96·SE)。
   ANN 集成平均了 5 個亂數種子，種子造成的變異會被抵消，故自單一 ANN 的 bootstrap 變異中扣除 (1 − 1/5) 的種子變異。
@@ -12,8 +12,6 @@ import os, pickle, time, itertools
 import numpy as np, pandas as pd
 import torch, torch.nn as nn, torch.nn.functional as F
 import lightgbm as lgb
-from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
-from sklearn.neighbors import KNeighborsRegressor
 
 torch.set_num_threads(4)
 ROOT = os.path.join(os.path.dirname(__file__), '..'); MOD = os.path.join(ROOT, 'models')
@@ -38,7 +36,7 @@ def cov_of(D, beta, lam):
     res = y[tr] - D[tr] @ beta; s2 = res @ res / (len(tr) - D.shape[1])
     return s2 * np.linalg.inv(D[tr].T @ D[tr] + lam * np.eye(D.shape[1]))
 Dl, Di = design_lin(Xs, C1), design_inter(Xs, C1)
-cov_lin = cov_of(Dl, A['LIN']['M2 線性迴歸（含法院）']['beta'], 1e-3)
+cov_lin = cov_of(Dl, A['LIN']['M1 線性迴歸（含法院）']['beta'], 1e-3)
 cov_int = cov_of(Di, A['beta_i'], A['INTER_LAM'])
 se_lin = np.sqrt(np.einsum('ij,jk,ik->i', Dl[EV], cov_lin, Dl[EV]))
 se_int = np.sqrt(np.einsum('ij,jk,ik->i', Di[EV], cov_int, Di[EV]))
@@ -73,17 +71,14 @@ def train_ann(idx, seed):
     m.load_state_dict(state); m.eval()
     with torch.no_grad(): return m(Xt[EV], Ct[EV])[0].numpy()
 lgb_hp = {k: A['LGB_HP'][k] for k in ['num_leaves', 'learning_rate', 'min_child_samples', 'feature_fraction', 'bagging_fraction', 'lambda_l2']}
-boot = {k: [] for k in ['lin', 'inter', 'knn', 'rf', 'hgb', 'lgb', 'ann']}
+boot = {k: [] for k in ['lin', 'inter', 'lgb', 'ann']}
 rng = np.random.default_rng(123)
 for b in range(B):
     idx = rng.choice(tr, len(tr), replace=True)
     bl = np.linalg.solve(Dl[idx].T @ Dl[idx] + 1e-3 * np.eye(Dl.shape[1]), Dl[idx].T @ y[idx]); boot['lin'].append(Dl[EV] @ bl)
     bi = np.linalg.solve(Di[idx].T @ Di[idx] + A['INTER_LAM'] * np.eye(Di.shape[1]), Di[idx].T @ y[idx]); boot['inter'].append(Di[EV] @ bi)
-    V = np.column_stack([Xs, C1]); boot['knn'].append(KNeighborsRegressor(n_neighbors=A['KNN_K'], n_jobs=4).fit(V[idx], y[idx]).predict(V[EV]))
-    boot['rf'].append(RandomForestRegressor(n_estimators=60, max_leaf_nodes=512, min_samples_leaf=A['results']['M5 隨機森林']['min_samples_leaf'], max_features=0.5, n_jobs=4, random_state=b).fit(X_tree[idx], y[idx]).predict(X_tree[EV]))
-    boot['hgb'].append(HistGradientBoostingRegressor(max_iter=400, learning_rate=0.06, max_leaf_nodes=31, random_state=b, early_stopping=False).fit(X_tree[idx], y[idx]).predict(X_tree[EV]))
     boot['lgb'].append(lgb.train({'objective': 'regression', 'verbose': -1, 'seed': b, 'bagging_freq': 1, 'num_threads': 4, **lgb_hp}, lgb.Dataset(X_tree[idx], y[idx]),
-                                 num_boost_round=int(A['results']['M7 LightGBM（調參）']['rounds_reg'])).predict(X_tree[EV]))
+                                 num_boost_round=int(A['results']['M3 LightGBM（調參）']['rounds_reg'])).predict(X_tree[EV]))
     boot['ann'].append(train_ann(idx, 100 + b))
     print(f'boot {b + 1}/{B}  {time.time() - T0:.0f}s', flush=True)
 SE = {k: np.std(np.array(v), axis=0, ddof=1) for k, v in boot.items()}
@@ -95,19 +90,17 @@ for sd_ in [42, 1, 2, 3, 4]:
     with torch.no_grad(): seed_preds.append(m(torch.tensor(Xs[EV]), torch.tensor(cidx[EV]))[0].numpy())
 seed_var = np.var(np.array(seed_preds), axis=0, ddof=1)
 SE['ann_ens'] = np.sqrt(np.maximum(SE['ann'] ** 2 - seed_var * (1 - 1 / 5), 1e-6))
-ens = A['ENS']; comp = {'M7 LightGBM（調參）': 'lgb', 'M9 ANN 集成（5 個模型）': 'ann', 'M6 梯度提升樹（HistGB）': 'hgb', 'M8 ANN（調參）': 'ann',
-                       'M5 隨機森林': 'rf', 'M4 k 近鄰（k-NN）': 'knn', 'M3 交互作用迴歸': 'inter'}
+ens = A['ENS']; comp = {'M1 線性迴歸（含法院）': 'lin', 'M2 交互作用迴歸': 'inter', 'M3 LightGBM（調參）': 'lgb', 'M4 ANN 集成（5 個模型）': 'ann'}
 ens_draws = np.mean([np.array(boot[comp[n]]) for n in ens], axis=0)
 n_ann = sum(comp[n] == 'ann' for n in ens)
 SE['ens'] = np.sqrt(np.maximum(np.var(ens_draws, axis=0, ddof=1) - (n_ann / len(ens)) ** 2 * seed_var * (1 - 1 / 5), 1e-6))
 K, QUAL = {}, {}
-for name, key in [('M4 k 近鄰（k-NN）', 'knn'), ('M5 隨機森林', 'rf'), ('M6 梯度提升樹（HistGB）', 'hgb'), ('M7 LightGBM（調參）', 'lgb'),
-                  ('M8 ANN（調參）', 'ann'), ('M9 ANN 集成（5 個模型）', 'ann_ens'), ('M11 綜合集成', 'ens')]:
+for name, key in [('M3 LightGBM（調參）', 'lgb'), ('M4 ANN 集成（5 個模型）', 'ann_ens'), ('M5 綜合集成', 'ens')]:
     c = float(np.median(SE[key])); K[name] = c
     QUAL[name] = {'se_log': c, 'ci_halfwidth_pct': float(np.expm1(1.96 * c) * 100), 'corr_with_linear_se': float(np.corrcoef(SE[key], se_lin)[0, 1]),
                   'median_abs_rel_err_const': float(np.median(np.abs(c - SE[key]) / SE[key]))}
-QUAL['M2 線性迴歸（含法院）'] = {'analytic_vs_boot_ratio': float(np.median(SE['lin'] / se_lin)), 'ci_halfwidth_pct': float(np.median(np.expm1(1.96 * se_lin)) * 100)}
-QUAL['M3 交互作用迴歸'] = {'analytic_vs_boot_ratio': float(np.median(SE['inter'] / se_int)), 'ci_halfwidth_pct': float(np.median(np.expm1(1.96 * se_int)) * 100)}
+QUAL['M1 線性迴歸（含法院）'] = {'analytic_vs_boot_ratio': float(np.median(SE['lin'] / se_lin)), 'ci_halfwidth_pct': float(np.median(np.expm1(1.96 * se_lin)) * 100)}
+QUAL['M2 交互作用迴歸'] = {'analytic_vs_boot_ratio': float(np.median(SE['inter'] / se_int)), 'ci_halfwidth_pct': float(np.median(np.expm1(1.96 * se_int)) * 100)}
 pickle.dump({'cov_lin': cov_lin, 'cov_int': cov_int, 'K': K, 'QUAL': QUAL, 'B': B, 'n_eval': len(EV),
              'median_ci_halfwidth_pct': {k: float(np.median(np.expm1(1.96 * v)) * 100) for k, v in SE.items()}}, open(os.path.join(MOD, 'ci.pkl'), 'wb'))
 for k, v in QUAL.items(): print(k, {a: round(b, 3) for a, b in v.items()})

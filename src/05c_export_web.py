@@ -1,10 +1,9 @@
 """
 05c_export_web.py — 匯出網頁版（GitHub Pages）所需的所有模型
-docs/model.json : 特徵定義、線性迴歸、交互作用迴歸、ANN（5 個種子）、集成設定、各模型測試集表現
-docs/knn.json   : k-NN 的訓練樣本（精簡編碼）
-docs/rf.json    : 隨機森林（迴歸＋分類）
-docs/hgb.json   : HistGradientBoosting（迴歸＋分類）
-docs/lgb.json   : LightGBM（迴歸＋分類）
+docs/model.json : 特徵定義、M1 線性迴歸、M2 交互作用迴歸、M4 ANN（5 個種子）、M5 集成設定、各模型測試集表現
+docs/lgb.json   : M3 LightGBM（迴歸＋分類）
+docs/points.json: 全部分析樣本的竊取金額、換算刑度日數、法院（網頁散點圖用，不含任何可識別個案的資訊）
+（M6 天數分類模型由 05e_day_model.py 匯出為 docs/day.json）
 並以 Python 預測值作為 check 欄位，供 JavaScript 實作逐一比對。
 """
 import os, json, pickle
@@ -15,7 +14,7 @@ import lightgbm as lgb
 
 ROOT = os.path.join(os.path.dirname(__file__), '..'); MOD = os.path.join(ROOT, 'models'); DOCS = os.path.join(ROOT, 'docs')
 os.makedirs(DOCS, exist_ok=True)
-A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb')); SK = pickle.load(open(os.path.join(MOD, 'sk_models.pkl'), 'rb'))
+A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb'))
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet')).reset_index(drop=True)
 BIN, SRC, ECON, ITEMS, COURTS = A['BIN'], A['SRC'], A['ECON'], A['ITEMS'], A['COURTS']
 tr, te, P, results = A['tr'], A['te'], A['P'], A['results']
@@ -41,8 +40,7 @@ for sd_ in [42, 1, 2, 3, 4]:
                        'bn_mean': R6(s[f'trunk.{k + 1}.running_mean']), 'bn_var': R6(s[f'trunk.{k + 1}.running_var'])}); k += 4
     anns.append({'emb': R6(s['court_emb.weight']), 'layers': layers, 'reg_W': R6(s['head_reg.weight']), 'reg_b': R6(s['head_reg.bias']),
                  'cls_W': R6(s['head_cls.weight']), 'cls_b': R6(s['head_cls.bias'])})
-WEB_MODELS = ['M2 線性迴歸（含法院）', 'M3 交互作用迴歸', 'M4 k 近鄰（k-NN）', 'M5 隨機森林', 'M6 梯度提升樹（HistGB）', 'M7 LightGBM（調參）',
-              'M8 ANN（調參）', 'M9 ANN 集成（5 個模型）', 'M11 綜合集成']
+WEB_MODELS = ['M1 線性迴歸（含法院）', 'M2 交互作用迴歸', 'M3 LightGBM（調參）', 'M4 ANN 集成（5 個模型）', 'M5 綜合集成']
 y_reg = df.log_sent.to_numpy();
 # 平均刑度的 95% 信賴區間：線性與交互作用迴歸用解析共變異矩陣；其他模型用 bootstrap 估計的倍數（見 05d_ci.py）
 CI = pickle.load(open(os.path.join(MOD, 'ci.pkl'), 'rb'))
@@ -65,44 +63,13 @@ core = {'feat_names': list(A['FEAT_NAMES']), 'bin': BIN, 'src': SRC, 'econ': ECO
         'la_mu': A['la_mu'], 'la_sd': A['la_sd'], 'mu': R6(A['mu']), 'sd': R6(A['sd']), 'courts': COURTS,
         'court_names': [names_map.loc[c, 'court_name'] for c in COURTS], 'court_regions': [names_map.loc[c, 'region'] for c in COURTS],
         'court_n': [int((df.court == c).sum()) for c in COURTS], 'item_n': {i: int((df.item_cat == i).sum()) for i in ITEMS},
-        'linear': {'beta': R6(A['LIN']['M2 線性迴歸（含法院）']['beta']), 'W': R6(A['LIN']['M2 線性迴歸（含法院）']['W'])},
+        'linear': {'beta': R6(A['LIN']['M1 線性迴歸（含法院）']['beta']), 'W': R6(A['LIN']['M1 線性迴歸（含法院）']['W'])},
         'inter': {'beta': R6(A['beta_i']), 'coef': R6(A['logit_i_coef']), 'intercept': R6(A['logit_i_intercept'])},
         'anns': anns, 'ensemble': A['ENS'], 'models': WEB_MODELS, 'ci': ci_export,
-        'metrics': {n: {k: MS['results'][n][k] for k in ['MAE_days', 'R2_log', 'ACC', 'F1_macro', 'DAY_ACC', 'DAY_ACC_SNAP']} for n in list(results)},
-        'common_days': MS['day_info']['common_values'],
+        'metrics': {n: {k: MS['results'][n][k] for k in ['MAE_days', 'R2_log', 'ACC', 'F1_macro', 'DAY_ACC', 'DAY_TOL']} for n in list(results)},
         'n_train': int(len(tr)), 'n_test': int(len(te)), 'n_total': int(len(df)),
         'check': [{'x': R6(X[i]), 'court': int(cidx[i]), **{n: {'reg': float(P[n]['reg'][i]), 'prob': R6(P[n]['prob'][i])} for n in WEB_MODELS}} for i in CHK]}
 json.dump(core, open(os.path.join(DOCS, 'model.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-
-# ---------------- k-NN：訓練樣本精簡編碼 ----------------
-flags_bits = sum((df[c].astype(int).to_numpy() << j) for j, c in enumerate(BIN))
-rows = np.column_stack([np.round(z, 4), flags_bits, df.amount_src.map({s: i for i, s in enumerate(SRC)}), df.econ.map({e: i for i, e in enumerate(ECON)}),
-                        df.item_cat.map({s: i for i, s in enumerate(ITEMS)}), cidx, np.round(y_reg, 4), df.pen_class])[tr]
-json.dump({'k': int(A['KNN_K']), 'cols': ['z', 'flags', 'src', 'econ', 'item', 'court', 'y_reg', 'y_cls'], 'rows': [[float(r[0]), int(r[1]), int(r[2]), int(r[3]), int(r[4]), int(r[5]), float(r[6]), int(r[7])] for r in rows]},
-          open(os.path.join(DOCS, 'knn.json'), 'w'), separators=(',', ':'))
-
-# ---------------- 隨機森林 ----------------
-def sk_tree(t, cls=False):
-    leaf = t.children_left == -1
-    if cls:
-        v = t.value[:, 0, :]; v = v / v.sum(1, keepdims=True); val = [R4(v[i]) if leaf[i] else 0 for i in range(t.node_count)]
-    else:
-        val = [round(float(t.value[i, 0, 0]), 5) if leaf[i] else 0 for i in range(t.node_count)]
-    feat = np.where(leaf, -1, t.feature)   # sklearn 葉節點的 feature 為 -2，統一改成 -1
-    return {'f': feat.tolist(), 't': np.round(t.threshold, 6).tolist(), 'l': t.children_left.tolist(), 'r': t.children_right.tolist(), 'v': val}
-json.dump({'reg': [sk_tree(e.tree_) for e in SK['rf_r'].estimators_], 'cls': [sk_tree(e.tree_, True) for e in SK['rf_c'].estimators_]},
-          open(os.path.join(DOCS, 'rf.json'), 'w'), separators=(',', ':'))
-
-# ---------------- HistGradientBoosting ----------------
-def hgb_trees(model):
-    out = []
-    for it in model._predictors:
-        out.append([{'f': p.nodes['feature_idx'].tolist(), 't': np.round(p.nodes['num_threshold'], 6).tolist(), 'l': p.nodes['left'].tolist(),
-                     'r': p.nodes['right'].tolist(), 'leaf': p.nodes['is_leaf'].astype(int).tolist(), 'v': np.round(p.nodes['value'], 6).tolist()} for p in it])
-    return out
-json.dump({'reg': {'base': float(np.ravel(SK['hgb_r']._baseline_prediction)[0]), 'iters': hgb_trees(SK['hgb_r'])},
-           'cls': {'base': R6(np.ravel(SK['hgb_c']._baseline_prediction)), 'iters': hgb_trees(SK['hgb_c'])}},
-          open(os.path.join(DOCS, 'hgb.json'), 'w'), separators=(',', ':'))
 
 # ---------------- LightGBM ----------------
 def lgb_flat(booster):
@@ -130,8 +97,10 @@ def walk_pred(trees, x):
         s += tr_['v'][i]
     return s
 lr_trees = lgb_flat(lr_)
-assert max(abs(walk_pred(lr_trees, X_tree[i]) - P['M7 LightGBM（調參）']['reg'][i]) for i in CHK[:10]) < 1e-3
-rf_trees = [sk_tree(e.tree_) for e in SK['rf_r'].estimators_]
-assert max(abs(walk_pred(rf_trees, X_tree[i]) / len(rf_trees) - P['M5 隨機森林']['reg'][i]) for i in CHK[:10]) < 1e-3
-for f in ['model.json', 'knn.json', 'rf.json', 'hgb.json', 'lgb.json']:
+assert max(abs(walk_pred(lr_trees, X_tree[i]) - P['M3 LightGBM（調參）']['reg'][i]) for i in CHK[:10]) < 1e-3
+# ---------------- 實際判決散點（網頁「竊取金額與預測刑度」圖疊加用）----------------
+ordr = np.random.default_rng(0).permutation(len(df))   # 打亂順序：網頁取前 n 筆即為隨機樣本
+json.dump({'a': df.amount.round().astype(int).to_numpy()[ordr].tolist(), 'd': np.round(df.sent_days.to_numpy()[ordr], 1).tolist(),
+           'c': cidx[ordr].astype(int).tolist()}, open(os.path.join(DOCS, 'points.json'), 'w'), separators=(',', ':'))
+for f in ['model.json', 'lgb.json', 'points.json']:
     print(f, f'{os.path.getsize(os.path.join(DOCS, f)) / 1e6:.2f} MB')

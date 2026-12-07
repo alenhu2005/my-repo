@@ -136,7 +136,7 @@ add(B(`**偷同樣金額，各地院判得不一樣**：在 ${kwBins.length} 個
 add(B(`**控制案件特徵後仍有法院效果**：加入法院變數後迴歸 R² 由 ${n3(S.ols_r2_nocourt)} 提升至 ${n3(S.ols_r2_court)}（F = ${n1(S.anova_court_F)}，${pfmt(S.anova_court_p)}）；在案件數 300 筆以上的法院中，${D.lenient.court_name}地院量刑最輕（${fePct(D.lenient)}），${D.strict.court_name}地院最重（${fePct(D.strict)}）。`));
 const RR = D.results, nm = Object.keys(RR).filter(k => !k.startsWith('M0'));
 const bestMAE = nm.sort((a, b) => RR[a].MAE_days - RR[b].MAE_days)[0], bestACC = nm.slice().sort((a, b) => RR[b].ACC - RR[a].ACC)[0];
-add(B(`**11 個模型預測比較**：在 ${n0(ts.n_test)} 筆測試集上，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種分類最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 的 MAE 為 ${n2(annR.MAE_days)} 日，比線性迴歸（${n2(linR.MAE_days)} 日）少 ${n2(C.mae_diff)} 日（95% CI ${n2(C.mae_diff_ci[0])}～${n2(C.mae_diff_ci[1])}，${ciExcl0 ? '差異顯著' : '差異不顯著'}）。若額外知道承辦法官，準確率可升至 ${pct(M.judge_ceiling.ACC)}，顯示預測的瓶頸在於判決書未記載的資訊。`));
+add(B(`**5 個模型預測比較**：在 ${n0(ts.n_test)} 筆測試集上，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種分類最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 的 MAE 為 ${n2(annR.MAE_days)} 日，比線性迴歸（${n2(linR.MAE_days)} 日）少 ${n2(C.mae_diff)} 日（95% CI ${n2(C.mae_diff_ci[0])}～${n2(C.mae_diff_ci[1])}，${ciExcl0 ? '差異顯著' : '差異不顯著'}）。若額外知道承辦法官，準確率可升至 ${pct(M.judge_ceiling.ACC)}，顯示預測的瓶頸在於判決書未記載的資訊。以換算日數計，各模型預測誤差在 ±10 日或 ±50% 以內的比例約七成；專門猜確切天數的天數分類模型完全猜中 ${pct(L.DY.acc['M6 天數分類模型'].test)}，接近條件完全相同案件的上限（約 ${pct(L.DY.same_case.top_share, 0)}）。`));
 add(B(`**經濟狀況影響很小**：判決記載「小康以上」的被告平均刑度較低，但控制前科、累犯、金額、法院等因素後，貧困與勉持者僅比小康以上者高 ${n1(E.econ.effects['貧困'].pct)}% 與 ${n1(E.econ.effects['勉持'].pct)}%，偷同樣金額時經濟狀況幾乎不影響刑度。`));
 add(B(`**前科與累犯是最重要的加重因素**：有竊盜前科者刑度高出約 ${n0(fx('prior_theft').pct)}%、判決提及累犯者高出約 ${n0(fx('recidivist').pct)}%；已和解或賠償者則降低約 ${n0(Math.abs(fx('settled').pct))}%。`));
 add(P('**關鍵字**：竊盜罪、量刑、判決書、文字探勘、資料清洗、人工神經網路、PyTorch、法院差異'));
@@ -260,7 +260,7 @@ add(H2('7.2 迴歸模型：同一個「平均案件」只改變金額與法院')
 add(P(`建立含「法院 × log 金額」交互作用的迴歸模型，讓每個法院都有自己的截距與金額斜率，再把其他情狀固定在全體平均值，預測偷 1 千元、1 萬元、5 萬元時各院的刑度（下圖）。偷 1 萬元時，預測刑度最低的是 **${fxMin}地院（${n1(fixedPred[fxMin]['10000'])} 日）**，最高的是 **${fxMax}地院（${n1(fixedPred[fxMax]['10000'])} 日）**。檢定各院金額斜率是否相同：F = ${n2(E.slope_heterogeneity_F)}，${pfmt(E.slope_heterogeneity_p)}${E.slope_heterogeneity_p < 0.05 ? '，表示各院「金額每增加一單位，刑度增加多少」也不一樣。' : '，表示各院的金額斜率差異不顯著，法院差異主要來自整體輕重（截距）而非對金額的敏感度。'}`));
 add(FIGURE('fig15_fixed_amount_by_court.png', '迴歸模型預測：同樣的平均案件偷 1 千／1 萬／5 萬元，在各地院的刑度'));
 add(H2('7.3 ANN 模擬：同一位標準被告，在各地院會被判多久'));
-add(P(`以訓練好的 ANN 集成（M9）模擬一位「標準被告」：非累犯、無前科紀錄、坦承犯行、未和解、贓物未發還、簡易程序、經濟狀況未載明。只改變竊取金額（50 元～10 萬元）與審理法院，觀察預測刑度（下圖）。偷 1 千元時，各院預測從 ${std1k[0][0]}地院的 ${n1(std1k[0][1])} 日到 ${std1k[std1k.length - 1][0]}地院的 ${n1(std1k[std1k.length - 1][1])} 日；偷 1 萬元時，從 ${std1w[0][0]}地院的 ${n1(std1w[0][1])} 日到 ${std1w[std1w.length - 1][0]}地院的 ${n1(std1w[std1w.length - 1][1])} 日。`));
+add(P(`以訓練好的 ANN 集成（M4）模擬一位「標準被告」：非累犯、無前科紀錄、坦承犯行、未和解、贓物未發還、簡易程序、經濟狀況未載明。只改變竊取金額（50 元～10 萬元）與審理法院，觀察預測刑度（下圖）。偷 1 千元時，各院預測從 ${std1k[0][0]}地院的 ${n1(std1k[0][1])} 日到 ${std1k[std1k.length - 1][0]}地院的 ${n1(std1k[std1k.length - 1][1])} 日；偷 1 萬元時，從 ${std1w[0][0]}地院的 ${n1(std1w[0][1])} 日到 ${std1w[std1w.length - 1][0]}地院的 ${n1(std1w[std1w.length - 1][1])} 日。`));
 add(FIGURE('fig22_model_same_amount.png', 'ANN 模擬：標準被告在不同金額、不同地院的預測刑度'));
 add(H2('7.4 控制所有案件特徵後的法院效果'));
 add(P(`以迴歸控制金額（含平方項）、16 個情狀變數、經濟狀況、金額來源與年度，估計各法院的固定效果，並換算成「相對全國平均的刑度差異 %」（下圖右）。加入法院變數使 R² 由 ${n3(S.ols_r2_nocourt)} 提高到 ${n3(S.ols_r2_court)}，F 檢定 F = ${n1(S.anova_court_F)}、${pfmt(S.anova_court_p)}，**法院之間的差異在統計上非常顯著**。對迴歸殘差做 Kruskal-Wallis 檢定也得到相同結論（H = ${n1(S.kw_resid[0])}，${pfmt(S.kw_resid[1])}）。`));
@@ -368,7 +368,7 @@ add(H2('9.1 研究問題的回答'));
 add(N(`**竊取金額與刑度的關係**：兩者高度正相關，金額加倍時刑度約增加 ${n1(S.amount_double_effect_pct)}%，且金額越高，判有期徒刑的比例越高。但金額並非唯一因素，前科、累犯、和解、贓物發還等情狀同樣重要，其中竊盜前科與累犯的加重效果最大。`, 'num4'));
 add(N(`**全國與區域趨勢**：${yrs[0]}～${yL} 年間，竊盜判決量逐年增加；平均刑度由 ${n1(yt[yrs[0]].mean)} 日變為 ${n1(yt[yL].mean)} 日，控制案件特徵後約 ${sgn(yt[yL].adj_pct)}%，整體略為趨輕。各區域之間存在顯著差異；${CYS.n_stable}/${CYS.n_courts} 所法院每年的相對輕重方向一致，但花蓮、桃園等院近年明顯轉重。`, 'num4'));
 add(N(`**偷同樣金額，各地院是否判得不同**：是。不論是同金額區間直接比較、迴歸模型、ANN 模擬或法院固定效果，都顯示法院之間存在統計上顯著的差異；${D.strict.court_name}地院相對較重、${D.lenient.court_name}地院相對較輕。不過差異多為同一刑種內數天至數十天的落差，以及罰金／拘役的選擇偏好。`, 'num4'));
-add(N(`**ANN 預測與其他模型比較**：比較 11 個模型後，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 比線性迴歸少 ${n2(C.mae_diff)} 日誤差（${ciExcl0 ? '顯著' : '不顯著'}），但兩者預測相關係數 ${n3(C.r_pred)}。各模型準確率都在六成多，瓶頸在於判決書未記載的資訊：額外知道承辦法官，準確率即可升至 ${pct(M.judge_ceiling.ACC)}。`, 'num4'));
+add(N(`**ANN 預測與其他模型比較**：比較 5 個模型後，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 比線性迴歸少 ${n2(C.mae_diff)} 日誤差（${ciExcl0 ? '顯著' : '不顯著'}），但兩者預測相關係數 ${n3(C.r_pred)}。各模型準確率都在六成多，瓶頸在於判決書未記載的資訊：額外知道承辦法官，準確率即可升至 ${pct(M.judge_ceiling.ACC)}。日數準確率（±10 日或 ±50%）約七成；完全猜中天數最難，天數分類模型 M6 為 ${pct(L.DY.acc['M6 天數分類模型'].test)}，而條件完全相同的案件，法官判的天數本身就不同，上限約 ${pct(L.DY.same_case.top_share, 0)}。`, 'num4'));
 add(N(`**緩刑**：緩刑幾乎只給無前科的被告（無前科且已和解者 ${pct(E.probation.rate_by_profile['無前科＋已和解'], 0)} 拿到緩刑），與宣告刑種無關；控制其他因素後，有期徒刑反而略難拿到緩刑，因此「判有期徒刑比較划算」並不成立。`, 'num4'));
 add(N(`**經濟狀況**：判決記載的經濟狀況與刑度的關聯很小；控制前科、累犯等因素後，偷同樣金額時，不同經濟狀況的被告刑度相差不到 ${n0(Math.max(Math.abs(E.econ.effects['貧困'].pct), Math.abs(E.econ.effects['勉持'].pct)) + 1)}%。`, 'num4'));
 add(H2('9.2 研究限制'));
@@ -378,7 +378,7 @@ add(B('**未觀察到的因素**：判決書不一定完整記載被告的前科
 add(B('**刑度換算的假設**：將罰金依易服勞役標準換算為日數，以及將有期徒刑每月以 30 日計，都是為了建模而做的簡化；三種刑種在實際嚴厲程度上並不完全等價。'));
 add(B('**相關不等於因果**：本研究呈現的是法院與刑度的關聯，無法據以斷定某法院「不公平」。'));
 add(H2('9.3 未來方向'));
-add(B('使用預訓練的中文語言模型（如 BERT）取代字元 bigram，從犯罪事實與量刑理由中萃取更細緻的情狀；M10 已顯示文字能提升刑種準確率。'));
+add(B('使用預訓練的中文語言模型（如 BERT）從犯罪事實與量刑理由中萃取規則式抽取遺漏的情狀。'));
 add(B('取得前科紀錄的細節（次數、距今時間、罪名），這是目前判決書中最缺乏、但對量刑最重要的資訊。'));
 add(B('納入數罪併罰案件，以「每一罪」為單位建模，擴大樣本並涵蓋慣竊。'));
 add(B('擴展到加重竊盜、詐欺等其他常見罪名，比較不同罪名的地區差異。'));
@@ -395,7 +395,8 @@ add(TABLE(['檔案', '功能', '主要套件'], [
   ['src/03_clean.py', '套用排除條件、清洗漏斗、刑度換算', 'NumPy、pandas'],
   ['src/04_analysis.py', '描述統計、法院固定效果、趨勢分析', 'statsmodels、SciPy、matplotlib'],
   ['src/04b_extra.py', '同金額比較、速查表、情狀效果、標的、法官分析', 'statsmodels、SciPy'],
-  ['src/05_model.py', '12 個模型的訓練與調參（NumPy 線性／交互作用迴歸、k-NN、隨機森林、HistGB、LightGBM、PyTorch ANN 與集成）', 'NumPy、scikit-learn、LightGBM、PyTorch'],
+  ['src/05_model.py', 'M1～M5 的訓練與調參（NumPy 線性／交互作用迴歸、LightGBM、PyTorch ANN 集成、綜合集成）', 'NumPy、scikit-learn、LightGBM、PyTorch'],
+  ['src/05e_day_model.py', 'M6 天數分類模型、各誤差範圍的日數準確率、相同條件案件的上限分析', 'LightGBM、PyTorch'],
   ['src/05b_model_figs.py', '模型比較圖、迴歸 vs ANN、法院反事實模擬、置換重要度、法官上限實驗', 'PyTorch、LightGBM、SciPy'],
   ['src/05c_export_web.py', '匯出網頁版模型參數（JSON）', 'NumPy'],
   ['src/05d_ci.py', '網頁版平均刑度 95% 信賴區間（解析解＋bootstrap）', 'NumPy、LightGBM、PyTorch'],

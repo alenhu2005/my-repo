@@ -60,28 +60,25 @@ def ann_ens(Xs_, c_):
         outs = [m(torch.tensor(Xs_), torch.tensor(c_)) for m in ANNS]
     return np.mean([o[0].numpy() for o in outs], 0), np.mean([o[1].softmax(1).numpy() for o in outs], 0)
 chk_r, _ = ann_ens(Xs[te[:200]], cidx[te[:200]])
-assert np.allclose(chk_r, P['M9 ANN 集成（5 個模型）']['reg'][te[:200]], atol=1e-4), '特徵重建與 05 不一致'
+assert np.allclose(chk_r, P['M4 ANN 集成（5 個模型）']['reg'][te[:200]], atol=1e-4), '特徵重建與 05 不一致'
 lgb_r = lgb.Booster(model_file=os.path.join(MOD, 'lgb_reg.txt')); lgb_c = lgb.Booster(model_file=os.path.join(MOD, 'lgb_cls.txt'))
 X_tree = np.column_stack([X, C1]).astype(np.float32)
-assert np.allclose(lgb_r.predict(X_tree[te[:200]]), P['M7 LightGBM（調參）']['reg'][te[:200]], atol=1e-5)
+assert np.allclose(lgb_r.predict(X_tree[te[:200]]), P['M3 LightGBM（調參）']['reg'][te[:200]], atol=1e-5)
 
 # ================= 日數準確率 =================
 # (1) 四捨五入：預測日數四捨五入成整數，與實際換算日數（亦四捨五入）完全相同即算對（拘役 5 日、罰金 5,000 元皆為 5 日）
-# (2) 對齊常見刑度：實際刑度集中在少數「格點」（拘役 10/20/30 日、徒刑 60/90 日…），把預測值對齊到訓練集中出現 ≥30 次、在 log 尺度上最接近的刑度
+# (2) ±10 日或 ±50%：預測與實際相差在 10 日以內，或在實際天數一半以內（取較寬者）即算對
 true_days = np.round(df.sent_days.to_numpy())
 vc = pd.Series(true_days[tr]).value_counts(); COMMON = np.sort(vc[vc >= 30].index.to_numpy())
-def snap(pred_days):
-    return COMMON[np.abs(np.log1p(pred_days)[:, None] - np.log1p(COMMON)[None, :]).argmin(1)]
 for n in results:
     pdays = np.expm1(P[n]['reg'][te]); t = true_days[te]
     results[n]['DAY_ACC'] = float((np.round(pdays) == t).mean())
-    results[n]['DAY_ACC_SNAP'] = float((snap(pdays) == t).mean())
-    results[n]['DAY_WITHIN10'] = float((np.abs(pdays - t) <= np.maximum(1, 0.1 * t)).mean())
+    results[n]['DAY_TOL'] = float((np.abs(np.round(pdays) - t) <= np.maximum(10, 0.5 * t)).mean())   # ±10 日或 ±50%，取較寬者
 DAY_INFO = {'common_values': COMMON.astype(int).tolist(), 'n_common': int(len(COMMON)), 'share_on_common': float(np.isin(true_days[te], COMMON).mean()),
             'top_values': [[int(k), int(v)] for k, v in pd.Series(true_days[te]).value_counts().head(10).items()]}
 pd.DataFrame(results).T.to_csv(os.path.join(OUT, 'model_results.csv'), encoding='utf-8-sig')
 
-LIN_NAME, ANN_NAME = 'M2 線性迴歸（含法院）', 'M9 ANN 集成（5 個模型）'
+LIN_NAME, ANN_NAME = 'M1 線性迴歸（含法院）', 'M4 ANN 集成（5 個模型）'
 beta_lin = A['LIN'][LIN_NAME]['beta']
 def lin_pred(Xs_, c_):
     oh = np.eye(len(COURTS))[c_][:, 1:]
@@ -89,23 +86,23 @@ def lin_pred(Xs_, c_):
 
 # ================= 圖：模型比較 =================
 R = pd.DataFrame(results).T
-fam = lambda n: GRAY if n.startswith('M0') else SERIES[0] if n[:3].strip() in ('M1', 'M2', 'M3') else SERIES[2] if n[:3].strip() in ('M4', 'M5', 'M6', 'M7') else SERIES[6] if n.startswith('M11') else SERIES[1]
+fam = lambda n: GRAY if n.startswith('M0') else SERIES[0] if n[:3].strip() in ('M1', 'M2') else SERIES[2] if n.startswith('M3') else SERIES[6] if n.startswith('M5') else SERIES[1]
 names = list(R.index); yy = np.arange(len(names))[::-1]
-fig, axes = plt.subplots(1, 4, figsize=(20, 6.2), sharey=True)
-for ax, met, lab, fmt_ in [(axes[0], 'MAE_days', '刑度 MAE（日，越低越好）', '{:.2f}'), (axes[1], 'R2_log', 'R²（log 刑度，越高越好）', '{:.3f}'), (axes[2], 'ACC', '刑種準確率（越高越好）', '{:.1%}'), (axes[3], 'DAY_ACC_SNAP', '日數準確率（對齊常見刑度）', '{:.1%}')]:
+fig, axes = plt.subplots(1, 4, figsize=(20, 4.2), sharey=True)
+for ax, met, lab, fmt_ in [(axes[0], 'MAE_days', '刑度 MAE（日，越低越好）', '{:.2f}'), (axes[1], 'R2_log', 'R²（log 刑度，越高越好）', '{:.3f}'), (axes[2], 'ACC', '刑種準確率（越高越好）', '{:.1%}'), (axes[3], 'DAY_TOL', '日數準確率（±10日或±50%）', '{:.1%}')]:
     vals = R[met].astype(float)
     ax.barh(yy, vals, color=[fam(n) for n in names], height=0.66)
     for y_, v in zip(yy, vals): ax.text(v, y_, ' ' + fmt_.format(v), va='center', fontsize=8.5)
     lo = 0.5 if met == 'ACC' else 0
     ax.set_xlim(lo, vals.max() + 0.06 if met == 'ACC' else vals.max() * 1.2); ax.set_title(lab, fontsize=11.5); ax.grid(axis='y', visible=False)
 axes[0].set_yticks(yy); axes[0].set_yticklabels(names, fontsize=9.5)
-fig.legend(handles=[Line2D([], [], marker='s', lw=0, ms=10, color=c, label=l) for c, l in [(GRAY, 'baseline'), (SERIES[0], '線性模型（NumPy）'), (SERIES[2], '近鄰／樹模型'), (SERIES[1], 'PyTorch ANN'), (SERIES[6], '綜合集成')]],
+fig.legend(handles=[Line2D([], [], marker='s', lw=0, ms=10, color=c, label=l) for c, l in [(GRAY, 'baseline'), (SERIES[0], '線性模型（NumPy）'), (SERIES[2], '樹模型（LightGBM）'), (SERIES[1], 'PyTorch ANN'), (SERIES[6], '綜合集成')]],
            loc='upper center', ncol=5, bbox_to_anchor=(0.5, 1.03), fontsize=10)
 save(fig, 'fig09_model_compare.png')
 
 # 訓練曲線
 fig, ax = plt.subplots(figsize=(8, 4.2))
-for key, lab, c in [('nocourt', 'ANN 無法院', SERIES[2]), ('M8', 'ANN（調參）', SERIES[0]), ('M10', 'ANN＋文字', SERIES[1])]:
+for key, lab, c in [('ann', 'ANN（含法院，seed 42）', SERIES[0]), ('nocourt', 'ANN（不含法院）', SERIES[2])]:
     h = np.array(A['hist'][key]); ep = np.arange(1, len(h) + 1)
     ax.plot(ep, h[:, 0], color=c, lw=1.4, ls='--', alpha=0.8); ax.plot(ep, h[:, 1], color=c, lw=2, label=lab)
 ax.set_xlabel('Epoch'); ax.set_ylabel('Loss（MSE + 0.5×CrossEntropy）'); ax.set_title('ANN 訓練曲線（實線=驗證集、虛線=訓練集；early stopping）'); ax.legend()
@@ -234,7 +231,7 @@ ax = axes[1]
 for i, c in enumerate(BIGC):
     ax.scatter(P2[i, 0], P2[i, 1], s=90, color=REGION_COLORS[names_map.loc[c, 'region']], edgecolor='white', linewidth=1.5, zorder=3)
     ax.annotate(names_map.loc[c, 'court_name'], (P2[i, 0], P2[i, 1]), xytext=(5, 4), textcoords='offset points', fontsize=9.5)
-ax.set_xlabel(f'PC1（解釋 {Sv[0] ** 2 / np.sum(Sv ** 2):.0%} 變異）'); ax.set_ylabel(f'PC2（解釋 {Sv[1] ** 2 / np.sum(Sv ** 2):.0%} 變異）'); ax.set_title('法院 Embedding（M8）的 PCA 投影', fontsize=11.5)
+ax.set_xlabel(f'PC1（解釋 {Sv[0] ** 2 / np.sum(Sv ** 2):.0%} 變異）'); ax.set_ylabel(f'PC2（解釋 {Sv[1] ** 2 / np.sum(Sv ** 2):.0%} 變異）'); ax.set_title('法院 Embedding（ANN，seed 42）的 PCA 投影', fontsize=11.5)
 save(fig, 'fig12_court_model_compare.png')
 r_cf_fe = float(np.corrcoef(cf['index'], cf.pct)[0, 1]); pc1_corr = float(abs(np.corrcoef(P2[:, 0], cf.reindex(BIGC)['index'])[0, 1]))
 # 標準被告模擬
@@ -262,6 +259,58 @@ ax.set_yticks(yy); ax.set_yticklabels(tbl.name + '地院'); ax.grid(axis='y', vi
 save(fig, 'fig22_model_same_amount.png')
 STD_CURVES = {names_map.loc[c, 'court_name']: {str(int(g)): round(v, 1) for g, v in zip(grid, curves[c]['days'])} for c in BIGC}
 STD_PRISON = {names_map.loc[c, 'court_name']: {str(int(g)): round(v, 3) for g, v in zip(grid, curves[c]['p_prison'])} for c in BIGC}
+# ================= 實際判決 vs 預測（散點＋中位數）=================
+amt_all, days_all = df.amount.to_numpy(np.float64), df.sent_days.to_numpy(np.float64)
+edges = np.logspace(1, np.log10(3e5), 19)
+def binmed(a, v, min_n=30):
+    k = np.digitize(a, edges) - 1; out = []
+    for j in range(len(edges) - 1):
+        m = k == j
+        if m.sum() >= min_n: out.append((np.sqrt(edges[j] * edges[j + 1]), float(np.median(v[m])), int(m.sum())))
+    return np.array(out)
+DTK = [1, 3, 10, 30, 90, 180, 365, 730]
+def day_axis(ax):
+    ax.set_xscale('log'); ax.set_yscale('log'); ax.set_ylim(0.8, 1000); ax.set_xlim(10, 3e5)
+    ax.set_yticks(DTK); ax.set_yticklabels(DTK); ax.minorticks_off()
+    ax.set_xticks([10, 100, 1000, 10000, 100000]); ax.set_xticklabels(['10', '100', '1千', '1萬', '10萬'])
+    ax.set_xlabel('竊取金額（元，對數刻度）'); ax.set_ylabel('刑度（換算日數，對數刻度）')
+SHOWM = [(LIN_NAME, SERIES[0], '線性迴歸'), ('M3 LightGBM（調參）', SERIES[2], 'LightGBM'), (ANN_NAME, SERIES[1], 'ANN 集成')]
+fig, axes = plt.subplots(1, 2, figsize=(14, 5.4))
+ax = axes[0]
+ax.scatter(amt_all[te], days_all[te], s=6, color=GRAY, alpha=0.22, lw=0, label=f'實際判決（測試集 {len(te):,} 筆）', zorder=1)
+act = binmed(amt_all[te], days_all[te]); ax.plot(act[:, 0], act[:, 1], color=TEXT, lw=2.6, ls='--', label='實際判決中位數', zorder=3)
+AVP = {'actual': act.tolist()}
+for n, c, lab in SHOWM:
+    pm = binmed(amt_all[te], np.expm1(P[n]['reg'][te])); ax.plot(pm[:, 0], pm[:, 1], color=c, lw=2.2, label=f'{lab} 預測中位數', zorder=2); AVP[n] = pm.tolist()
+day_axis(ax); ax.legend(loc='upper left', fontsize=9.5); ax.set_title('測試集：每件判決的實際刑度與模型預測（各金額區間中位數）', fontsize=11.5)
+# 右：與「標準被告」條件相同的實際判決 vs 標準被告的預測曲線
+core0 = ['recidivist', 'recid_enhanced', 'prior_theft', 'settled', 'returned', 'joint']   # 主要情狀皆無；其他次要旗標不限
+mstd = (df.confess == 1) & (df.flag_simple == 1) & (df[core0].sum(axis=1) == 0)
+ax = axes[1]
+ax.scatter(amt_all[mstd], days_all[mstd], s=6, color=GRAY, alpha=0.22, lw=0, label=f'條件相近的實際判決（{int(mstd.sum()):,} 筆）', zorder=1)
+act2 = binmed(amt_all[mstd.to_numpy()], days_all[mstd.to_numpy()], min_n=20); ax.plot(act2[:, 0], act2[:, 1], color=TEXT, lw=2.6, ls='--', label='實際判決中位數', zorder=3)
+g2 = np.logspace(1, np.log10(3e5), 40)
+sdf = pd.DataFrame([{**{c: 0 for c in BIN}, 'confess': 1, 'flag_simple': 1, 'amount_src': 'items', 'econ': '未載明', 'item_cat': '其他', 'log_amount': np.log10(a)} for a in g2])
+Xs2 = ((build_X(sdf) - mu) / sd).astype(np.float32); X2 = build_X(sdf)
+wc = df.court.value_counts().reindex(COURTS).fillna(0).to_numpy(); wc = wc / wc.sum()
+def court_avg(fn):   # 依各法院案件數加權平均（log 尺度）
+    return np.expm1(sum(w * fn(i) for i, w in enumerate(wc)))
+curv = {LIN_NAME: court_avg(lambda i: lin_pred(Xs2, np.full(len(g2), i))),
+        'M3 LightGBM（調參）': court_avg(lambda i: lgb_r.predict(np.column_stack([X2, np.tile(np.eye(len(COURTS), dtype=np.float32)[i], (len(g2), 1))]))),
+        ANN_NAME: court_avg(lambda i: ann_ens(Xs2, np.full(len(g2), i))[0])}
+for n, c, lab in SHOWM: ax.plot(g2, curv[n], color=c, lw=2.2, label=f'{lab} 預測', zorder=2)
+day_axis(ax); ax.legend(loc='upper left', fontsize=9.5); ax.set_title('標準被告（初犯、坦承、簡易程序、未和解、未發還）', fontsize=11.5)
+save(fig, 'fig34_actual_vs_pred.png')
+def at(arr, a):   # 取最接近金額 a 的區間；最近的區間離 a 超過 1.5 倍則視為無資料
+    arr = np.asarray(arr); k = np.abs(np.log(arr[:, 0] / a)).argmin()
+    return float(arr[k, 1]) if abs(np.log(arr[k, 0] / a)) < np.log(1.5) else None
+AVP_STATS = {'n_std': int(mstd.sum()), 'test': {k: {'1000': at(v, 1000), '10000': at(v, 10000)} for k, v in AVP.items()},
+             'std_actual': {'1000': at(act2, 1000), '10000': at(act2, 10000)},
+             'std_pred': {n: {'1000': float(np.interp(np.log(1000), np.log(g2), curv[n])), '10000': float(np.interp(np.log(10000), np.log(g2), curv[n]))} for n, _, _ in SHOWM},
+             'geo': {str(k): {'actual': float(np.expm1(y_reg[te][(amt_all[te] > k / 1.4142) & (amt_all[te] < k * 1.4142)].mean())),
+                              'ann': float(np.expm1(P[ANN_NAME]['reg'][te][(amt_all[te] > k / 1.4142) & (amt_all[te] < k * 1.4142)].mean()))} for k in (1000, 10000)},
+             'test_spread': {'p10_1k': float(np.percentile(days_all[te][(amt_all[te] > 700) & (amt_all[te] < 1400)], 10)), 'p90_1k': float(np.percentile(days_all[te][(amt_all[te] > 700) & (amt_all[te] < 1400)], 90))}}
+
 per_court = df.iloc[te].assign(err=np.abs(err)).groupby('court_name').agg(n=('err', 'size'), MAE=('err', 'mean')).sort_values('MAE')
 per_court.to_csv(os.path.join(OUT, 'per_court_mae.csv'), encoding='utf-8-sig')
 
@@ -321,17 +370,17 @@ def lgb_j(obj, ytr, yva, extra={}):
     return lgb.train(pr, dtr, num_boost_round=3000, valid_sets=[dva], callbacks=[lgb.early_stopping(100, verbose=False)])
 bj_r = lgb_j('regression', y_reg[tr], y_reg[va]); bj_c = lgb_j('multiclass', y_cls[tr], y_cls[va], {'num_class': 3})
 JUDGE_CEIL = {'MAE_days': float(mean_absolute_error(yt_d, np.expm1(bj_r.predict(Xj[te])))), 'ACC': float(accuracy_score(y_cls[te], bj_c.predict(Xj[te]).argmax(1))),
-              'base_MAE': results['M7 LightGBM（調參）']['MAE_days'], 'base_ACC': results['M7 LightGBM（調參）']['ACC']}
+              'base_MAE': results['M3 LightGBM（調參）']['MAE_days'], 'base_ACC': results['M3 LightGBM（調參）']['ACC']}
 print('JUDGE_CEIL', JUDGE_CEIL)
 
 # ================= 存檔 =================
-OLS_COEF = dict(zip(['截距'] + FEAT_NAMES, np.round(A['LIN']['M1 線性迴歸（不含法院）']['beta'][:len(FEAT_NAMES) + 1], 4).tolist()))
+OLS_COEF = dict(zip(['截距'] + FEAT_NAMES, np.round(A['LIN']['nocourt']['beta'][:len(FEAT_NAMES) + 1], 4).tolist()))
 json.dump({'results': results, 'time_split': A['TIME_RESULT'], 'best': best_name, 'confusion': CM, 'ols_coef': OLS_COEF, 'compare': COMPARE, 'test_stats': TEST_STATS,
            'test_examples': show, 'best_hp': A['BEST_HP'], 'hp_top': A['hp_top'], 'n_hp': A['n_hp'], 'lgb_hp': A['LGB_HP'], 'ens_members': A['ENS'],
-           'ann_nocourt': A['ANN_NOCOURT'], 'judge_ceiling': JUDGE_CEIL, 'knn_k': A['KNN_K'], 'inter_lambda': A['INTER_LAM'],
+           'ann_nocourt': A['ANN_NOCOURT'], 'judge_ceiling': JUDGE_CEIL, 'ann_single': A['ANN_SINGLE'], 'inter_lambda': A['INTER_LAM'],
            'counterfactual': cf.round(3).to_dict('index'), 'r_cf_fe': r_cf_fe, 'pc1_corr': pc1_corr, 'per_court_mae': per_court.round(2).to_dict('index'),
            'importance': {r.group: round(r.ann_mae, 3) for r in IMP.itertuples()}, 'importance_full': IMP.round(4).to_dict('records'),
-           'base_scores': {'ann': list(base_a), 'lgb': list(base_l)}, 'std_curves': STD_CURVES, 'std_prison': STD_PRISON,
+           'base_scores': {'ann': list(base_a), 'lgb': list(base_l)}, 'std_curves': STD_CURVES, 'actual_vs_pred': AVP_STATS, 'std_prison': STD_PRISON,
            'split': {'train': len(tr), 'val': len(va), 'test': len(te), 'time_train': A['TIME_RESULT']['n_train'], 'time_test': A['TIME_RESULT']['n_test']},
            'day_info': DAY_INFO, 'n_features': len(FEAT_NAMES), 'n_courts': len(COURTS), 'amount_norm': [A['la_mu'], A['la_sd']]},
           open(os.path.join(OUT, 'model_stats.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=lambda o: o.tolist() if hasattr(o, 'tolist') else str(o))

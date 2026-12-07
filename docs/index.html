@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>竊盜量刑預測器｜9 種模型比較</title>
-<meta name="description" content="輸入竊取金額、竊取標的、審理法院、經濟狀況與量刑情狀，比較線性迴歸、樹模型、k-NN、LightGBM 與 PyTorch 人工神經網路對普通竊盜罪刑度的預測。">
+<title>竊盜量刑預測器｜5 種模型比較</title>
+<meta name="description" content="輸入竊取金額、竊取標的、審理法院、經濟狀況與量刑情狀，比較線性迴歸、交互作用迴歸、LightGBM、PyTorch 人工神經網路與綜合集成對普通竊盜罪刑度的預測。">
 <style>
 :root {
   color-scheme: light;
   --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f3f6; --border: #e1e4ea;
   --text: #191919; --text-2: #5c6370; --text-3: #8a909a;
-  --lin: #257de0; --ann: #f47230; --ens: #6a4ce2; --other: #b4bac4; --accent: #1e2a44; --grid: #eceef2;
+  --lin: #257de0; --ann: #f47230; --ens: #6a4ce2; --other: #b4bac4; --pt: #8a93a3; --accent: #1e2a44; --grid: #eceef2;
   --bar: #9fb4cf; --bar-max: #1e2a44; --warn-bg: #fff6e5; --warn-text: #7a5300;
 }
 @media (prefers-color-scheme: dark) {
@@ -18,7 +18,7 @@
     color-scheme: dark;
     --bg: #121418; --surface: #1b1e24; --surface-2: #23272f; --border: #2f343d;
     --text: #efefef; --text-2: #a9afb9; --text-3: #7d838d;
-    --lin: #338ced; --ann: #e76624; --ens: #9887ef; --other: #555c67; --accent: #c9d6ee; --grid: #2a2e36;
+    --lin: #338ced; --ann: #e76624; --ens: #9887ef; --other: #555c67; --pt: #9aa3b2; --accent: #c9d6ee; --grid: #2a2e36;
     --bar: #4a5b74; --bar-max: #c9d6ee; --warn-bg: #2d2717; --warn-text: #f0c66b;
   }
 }
@@ -49,6 +49,15 @@ input[type=range] { width: 100%; accent-color: #1e2a44; }
 @media (max-width: 760px) { .results { grid-template-columns: 1fr; } }
 .model { border-radius: 12px; border: 1px solid var(--border); padding: 16px; background: var(--surface); }
 .model.rec { border: 2px solid var(--ens); }
+.dayrow { display: grid; grid-template-columns: 90px 1fr 52px; align-items: center; gap: 10px; margin: 8px 0; }
+.dayrow .d { font-size: 20px; font-weight: 700; }
+.dayrow.first .d { color: var(--ens); }
+.dayrow .track { height: 12px; }
+.ptctl { margin-top: 4px; align-items: center; }
+.ptctl label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.ptctl .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--pt); margin-right: 6px; vertical-align: middle; }
+.ptctl .dash { display: inline-block; width: 18px; border-top: 2px dashed var(--text); margin-right: 6px; vertical-align: middle; }
+.dayrow.first .fill { background: var(--bar-max); }
 .tag { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); font-weight: 600; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
 .big { font-size: 38px; font-weight: 700; margin: 6px 0 0; font-variant-numeric: tabular-nums; }
@@ -88,7 +97,7 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
 <body>
 <header><div class="wrap">
   <h1>竊盜量刑預測器</h1>
-  <p>輸入案件條件，比較 9 種模型（線性迴歸、交互作用迴歸、k-NN、隨機森林、梯度提升樹、LightGBM、人工神經網路 ANN 及集成）對普通竊盜罪（刑法第 320 條第 1 項）刑度與刑種的預測。</p>
+  <p>輸入案件條件，比較 5 種模型（線性迴歸、交互作用迴歸、LightGBM、人工神經網路 ANN 集成、綜合集成），並以天數分類模型估計最可能判幾天，對普通竊盜罪（刑法第 320 條第 1 項）刑度與刑種的預測。</p>
 </div></header>
 <div id="loading">載入模型中…</div>
 <main id="app" style="display:none">
@@ -116,10 +125,16 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
   <section aria-label="預測結果">
     <div class="results" id="heroCards"></div>
 
+    <div class="card" style="margin-top:16px" id="dayCard">
+      <h2>最可能判幾天？（M6 天數分類模型）</h2>
+      <p class="note">上面的模型預測的是「平均刑度」；這個模型直接從法官常判的 <span id="dayK">–</span> 種天數中，估計每一種的機率。測試集上第一個就猜中的比例為 <b id="dayAcc">–</b>，前三個包含正確答案的比例為 <b id="dayTop3">–</b>。條件完全相同的案件，法官判的天數本來就會不同，所以完全猜中天數的上限約為兩成多。</p>
+      <div id="dayTop"></div>
+    </div>
+
     <div class="card" style="margin-top:16px">
-      <h2>全部 9 種模型的預測</h2>
+      <h2>全部 5 種模型的預測</h2>
       <table class="all" id="allTable"></table>
-      <p class="note" style="margin-top:8px">刑種機率條：<span class="mini" style="display:inline-flex;width:120px;vertical-align:middle"><span class="pen0" style="width:33%"></span><span class="pen1" style="width:34%"></span><span class="pen2" style="width:33%"></span></span>　由左至右為罰金、拘役、有期徒刑。測試集表現為模型在未參與訓練的 <span id="nTest">–</span> 筆判決上的成績；日數準確率為預測日數對齊最接近的常見刑度後，與實際換算日數完全相同的比例（罰金 5,000 元與拘役 5 日都算 5 日）。</p>
+      <p class="note" style="margin-top:8px">刑種機率條：<span class="mini" style="display:inline-flex;width:120px;vertical-align:middle"><span class="pen0" style="width:33%"></span><span class="pen1" style="width:34%"></span><span class="pen2" style="width:33%"></span></span>　由左至右為罰金、拘役、有期徒刑。測試集表現為模型在未參與訓練的 <span id="nTest">–</span> 筆判決上的成績；日數準確率以換算日數計（罰金 5,000 元與拘役 5 日都算 5 日）：「完全相同」為預測天數四捨五入後與實際相同的比例；「±10日或±50%」為誤差在 10 日以內或實際天數一半以內（取較寬者）的比例。</p>
     </div>
 
     <div class="charts">
@@ -133,7 +148,11 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
       <div class="card">
         <h2>竊取金額與預測刑度</h2>
         <div class="legend"><span><span class="swatch" style="background:var(--lin)"></span>線性迴歸</span><span><span class="swatch" style="background:var(--ann)"></span>ANN 集成</span><span><span class="swatch" style="background:var(--ens)"></span>綜合集成</span><span><span class="swatch" style="background:var(--other)"></span>其他模型</span><span class="note">其他條件固定，只改變金額；虛線為目前金額；點一下可設定金額</span></div>
-        <svg id="amtChart" width="100%" height="320" role="img" aria-label="竊取金額與預測刑度曲線"></svg>
+        <div class="legend ptctl"><label><input type="checkbox" id="ptOn" checked> 疊加實際判決</label>
+          <select id="ptScope" class="inline-select" aria-label="實際判決範圍"><option value="all">全部法院（隨機 3,000 筆）</option><option value="court">目前選擇的法院</option></select>
+          <span><span class="dot"></span>實際判決</span><span><span class="dash"></span>實際判決中位數</span></div>
+        <svg id="amtChart" width="100%" height="320" role="img" aria-label="竊取金額與預測刑度曲線，可疊加實際判決散點"></svg>
+        <p class="note" id="ptNote"></p>
       </div>
       <div class="card">
         <h2>關於模型</h2>
@@ -164,13 +183,12 @@ const FLAGS = {
   joint: ['共同犯罪', 3], supermarket: ['在商店／超商行竊', 3], vehicle: ['涉及交通工具', 3], cash: ['竊取現金／錢包', 3],
   foreigner: ['外國籍被告', 4], disability: ['身心障礙／精神狀況', 4], elderly: ['高齡被告', 4], unemployed: ['無業', 4], flag_simple: ['簡易判決程序', 4],
 };
-const SHORT = { 'M2 線性迴歸（含法院）': '線性迴歸', 'M3 交互作用迴歸': '交互作用迴歸', 'M4 k 近鄰（k-NN）': 'k 近鄰（k-NN）', 'M5 隨機森林': '隨機森林',
-  'M6 梯度提升樹（HistGB）': '梯度提升樹（HistGB）', 'M7 LightGBM（調參）': 'LightGBM', 'M8 ANN（調參）': 'ANN（單一）', 'M9 ANN 集成（5 個模型）': 'ANN 集成', 'M11 綜合集成': '綜合集成' };
-const HERO = [['M2 線性迴歸（含法院）', '--lin', '線性迴歸（NumPy）'], ['M9 ANN 集成（5 個模型）', '--ann', 'ANN 集成（PyTorch × 5）'], ['M11 綜合集成', '--ens', '綜合集成（推薦）']];
-const DEFAULTS = { amount: 1000, court: 'TPD', item: '其他', econ: '未載明', flags: { confess: 1, flag_simple: 1 }, cmp: 'M9 ANN 集成（5 個模型）' };
+const SHORT = { 'M1 線性迴歸（含法院）': 'M1 線性迴歸', 'M2 交互作用迴歸': 'M2 交互作用迴歸', 'M3 LightGBM（調參）': 'M3 LightGBM', 'M4 ANN 集成（5 個模型）': 'M4 ANN 集成', 'M5 綜合集成': 'M5 綜合集成' };
+const HERO = [['M1 線性迴歸（含法院）', '--lin', '線性迴歸（NumPy）'], ['M4 ANN 集成（5 個模型）', '--ann', 'ANN 集成（PyTorch × 5）'], ['M5 綜合集成', '--ens', '綜合集成（推薦）']];
+const DEFAULTS = { amount: 1000, court: 'TPD', item: '其他', econ: '未載明', flags: { confess: 1, flag_simple: 1 }, cmp: 'M4 ANN 集成（5 個模型）', ptOn: true, ptScope: 'all' };
 const PEN = ['罰金', '拘役', '有期徒刑'];
 const AMT_MIN = 10, AMT_MAX = 300000;
-let M, KNN, RF, HGB, LGB, knnX;
+let M, LGB, DAY, PTS;
 const state = JSON.parse(JSON.stringify(DEFAULTS));
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 0) => Number(v).toLocaleString('zh-TW', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -212,51 +230,31 @@ function annOne(net, xs, ci) {
 }
 function avg(outs) { return { reg: outs.reduce((s, o) => s + o.reg, 0) / outs.length, prob: [0, 1, 2].map(k => outs.reduce((s, o) => s + o.prob[k], 0) / outs.length) }; }
 function walk(t, x) { let i = 0; while (t.f[i] !== -1) i = x[t.f[i]] <= t.t[i] ? t.l[i] : t.r[i]; return t.v[i]; }
-function walkHGB(t, x) { let i = 0; while (!t.leaf[i]) i = x[t.f[i]] <= t.t[i] ? t.l[i] : t.r[i]; return t.v[i]; }
-function mRF(xt) {
-  const reg = RF.reg.reduce((s, t) => s + walk(t, xt), 0) / RF.reg.length;
-  const p = [0, 0, 0]; for (const t of RF.cls) { const v = walk(t, xt); for (let k = 0; k < 3; k++) p[k] += v[k]; }
-  return { reg, prob: p.map(v => v / RF.cls.length) };
-}
-function mHGB(xt) {
-  let reg = HGB.reg.base; for (const it of HGB.reg.iters) reg += walkHGB(it[0], xt);
-  const raw = [...HGB.cls.base]; for (const it of HGB.cls.iters) for (let k = 0; k < 3; k++) raw[k] += walkHGB(it[k], xt);
-  return { reg, prob: softmax(raw) };
-}
 function mLGB(xt) {
   let reg = 0; for (const t of LGB.reg) reg += walk(t, xt);
   const raw = [0, 0, 0]; LGB.cls.forEach((t, i) => { raw[i % 3] += walk(t, xt); });
   return { reg, prob: softmax(raw) };
 }
-function prepKNN() {
-  const n = KNN.rows.length, d = M.mu.length; knnX = new Float32Array(n * d);
-  KNN.rows.forEach((r, i) => {
-    const flags = {}; M.bin.forEach((k, j) => { flags[k] = (r[1] >> j) & 1; });
-    const z = r[0], x = [z, z * z, ...M.bin.map(k => flags[k]), ...M.src.map((_, s) => s === r[2] ? 1 : 0), ...M.econ.map((_, e) => e === r[3] ? 1 : 0), ...M.items.map((_, t) => t === r[4] ? 1 : 0)];
-    for (let j = 0; j < d; j++) knnX[i * d + j] = (x[j] - M.mu[j]) / M.sd[j];
-  });
+function annDay(net, xs, ci) {
+  let h = [...xs, ...net.emb[ci]];
+  for (const L of net.layers) h = L.W.map((row, j) => Math.max(0, (dot(row, h) + L.b[j] - L.bn_mean[j]) / Math.sqrt(L.bn_var[j] + 1e-5) * L.bn_w[j] + L.bn_b[j]));
+  return softmax(net.W.map((row, k) => dot(row, h) + net.b[k]));
 }
-function mKNN(xs, ci) {
-  const n = KNN.rows.length, d = xs.length, k = KNN.k, best = [];
-  for (let i = 0; i < n; i++) {
-    let s = KNN.rows[i][5] === ci ? 0 : 2;
-    for (let j = 0; j < d; j++) { const t = knnX[i * d + j] - xs[j]; s += t * t; }
-    if (best.length < k) { best.push([s, i]); if (best.length === k) best.sort((a, b) => a[0] - b[0]); }
-    else if (s < best[k - 1][0]) { let p = k - 1; while (p > 0 && best[p - 1][0] > s) { best[p] = best[p - 1]; p--; } best[p] = [s, i]; }
-  }
-  const reg = best.reduce((a, [, i]) => a + KNN.rows[i][6], 0) / best.length;
-  const prob = [0, 0, 0]; for (const [, i] of best) prob[KNN.rows[i][7]] += 1 / best.length;
-  return { reg, prob };
+function mDay(xt, xs, ci) {   // M6：LightGBM 多分類與 5 個 ANN 分類的機率平均
+  const K = DAY.common.length, raw = new Array(K).fill(0);
+  DAY.lgb.forEach((t, i) => { raw[i % K] += walk(t, xt); });
+  const pl = softmax(raw), pa = new Array(K).fill(0);
+  for (const net of DAY.anns) annDay(net, xs, ci).forEach((v, k) => { pa[k] += v / DAY.anns.length; });
+  return pl.map((v, k) => DAY.w_lgb * v + (1 - DAY.w_lgb) * pa[k]);
 }
 function predictAll(amount, court, item, econ, flags, only) {
   const x = rawX(amount, flags, econ, item), xs = stdX(x), ci = M.courts.indexOf(court), xt = [...x, ...onehot(ci)];
   const out = {}, want = (n) => !only || only.includes(n);
-  const fn = { 'M2 線性迴歸（含法院）': () => mLinear(xs, ci), 'M3 交互作用迴歸': () => mInter(xs, ci), 'M4 k 近鄰（k-NN）': () => mKNN(xs, ci),
-    'M5 隨機森林': () => mRF(xt), 'M6 梯度提升樹（HistGB）': () => mHGB(xt), 'M7 LightGBM（調參）': () => mLGB(xt),
-    'M8 ANN（調參）': () => annOne(M.anns[0], xs, ci), 'M9 ANN 集成（5 個模型）': () => avg(M.anns.map(a => annOne(a, xs, ci))) };
-  const need = new Set(); for (const n of M.models) if (want(n)) { if (n === 'M11 綜合集成') M.ensemble.forEach(m => need.add(m)); else need.add(n); }
+  const fn = { 'M1 線性迴歸（含法院）': () => mLinear(xs, ci), 'M2 交互作用迴歸': () => mInter(xs, ci), 'M3 LightGBM（調參）': () => mLGB(xt),
+    'M4 ANN 集成（5 個模型）': () => avg(M.anns.map(a => annOne(a, xs, ci))) };
+  const need = new Set(); for (const n of M.models) if (want(n)) { if (n === 'M5 綜合集成') M.ensemble.forEach(m => need.add(m)); else need.add(n); }
   for (const n of need) out[n] = fn[n]();
-  if (want('M11 綜合集成')) out['M11 綜合集成'] = avg(M.ensemble.map(n => out[n]));
+  if (want('M5 綜合集成')) out['M5 綜合集成'] = avg(M.ensemble.map(n => out[n]));
   return out;
 }
 // ===== 平均刑度的 95% 信賴區間 =====
@@ -268,7 +266,7 @@ function ciCtx(amount, court, item, econ, flags) {
   return { seLin, seInt };
 }
 function ciDays(n, reg, ctx) {
-  const se = n === 'M2 線性迴歸（含法院）' ? ctx.seLin : n === 'M3 交互作用迴歸' ? ctx.seInt : M.ci.k[n];   // 其他模型：bootstrap 標準誤（log 尺度）
+  const se = n === 'M1 線性迴歸（含法院）' ? ctx.seLin : n === 'M2 交互作用迴歸' ? ctx.seInt : M.ci.k[n];   // 其他模型：bootstrap 標準誤（log 尺度）
   return [toDays(reg - 1.96 * se), toDays(reg + 1.96 * se)];
 }
 function verdictText(days, cls) {
@@ -284,7 +282,7 @@ function buildUI() {
     .map(i => `<option value="${M.courts[i]}">${M.court_names[i]}地院${M.court_n[i] < 100 ? '（樣本少）' : ''}</option>`).join('') + '</optgroup>').join('');
   $('item').innerHTML = M.items.map(i => `<option value="${i}">${i}</option>`).join('');
   $('econ').innerHTML = [['未載明', '判決未記載'], ['貧困', '貧困（貧寒、清寒等）'], ['勉持', '勉持'], ['小康以上', '小康以上']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
-  $('cmpModel').innerHTML = M.models.filter(n => n !== 'M2 線性迴歸（含法院）').map(n => `<option value="${n}">${SHORT[n]}</option>`).join('');
+  $('cmpModel').innerHTML = M.models.filter(n => n !== 'M1 線性迴歸（含法院）').map(n => `<option value="${n}">${SHORT[n]}</option>`).join('');
   for (const [k, [label, g]] of Object.entries(FLAGS)) {
     const el = document.createElement('label'); el.className = 'chip'; el.innerHTML = `<input type="checkbox" data-flag="${k}">${label}`; $('g' + g).appendChild(el);
   }
@@ -299,21 +297,24 @@ function buildUI() {
   $('amount').addEventListener('input', e => { state.amount = sliderToAmt(+e.target.value); render(); });
   for (const k of ['court', 'item', 'econ']) $(k).addEventListener('change', e => { state[k] = e.target.value; render(); });
   $('cmpModel').addEventListener('change', e => { state.cmp = e.target.value; drawCourts(); });
+  $('ptOn').addEventListener('change', e => { state.ptOn = e.target.checked; $('ptScope').disabled = !state.ptOn; drawAmount(); });
+  $('ptScope').addEventListener('change', e => { state.ptScope = e.target.value; drawAmount(); });
   $('reset').addEventListener('click', () => { Object.assign(state, JSON.parse(JSON.stringify(DEFAULTS))); render(); });
   $('heroCards').innerHTML = HERO.map(([n, c, label], i) => `<div class="model ${i === 2 ? 'rec' : ''}" id="hero${i}"><div class="tag"><span class="swatch" style="background:var(${c})"></span>${label}</div>
     <div class="big"></div><div class="sub"></div><div class="verdict"></div><div class="probs"></div></div>`).join('');
   const ens = M.ensemble.map(n => SHORT[n]).join('、');
-  $('aboutText').innerHTML = `所有模型使用相同的 30 項案件特徵（log 金額、金額平方、16 項情狀、金額來源、經濟狀況 4 級、竊取標的 10 類）與審理法院，以 ${fmt(M.n_train)} 筆判決訓練，超參數一律以驗證集選擇。
-    <b>線性迴歸</b>以 NumPy 正規方程式求解；<b>交互作用迴歸</b>加入金額 × 情狀、金額 × 法院等 ${fmt(M.pairs.length + 35)} 個交互項並以 Ridge 正則化；<b>k-NN</b> 取最相似的 ${KNN.k} 件判決平均；<b>隨機森林、HistGB、LightGBM</b> 為樹模型；
-    <b>ANN</b> 以 PyTorch 訓練（隱藏層 ${M.anns[0].layers.map(l => l.b.length).join('-')}、法院 Embedding、多任務學習），<b>ANN 集成</b>為 5 個不同亂數種子的 ANN 平均；<b>綜合集成</b>為驗證集表現最好的 ${ens} 平均。
+  $('aboutText').innerHTML = `所有模型使用相同的 35 項案件特徵（log 金額、金額平方、16 項情狀、金額來源、經濟狀況 4 級、竊取標的 10 類）與審理法院，以 ${fmt(M.n_train)} 筆判決訓練，超參數一律以驗證集選擇。
+    <b>線性迴歸</b>以 NumPy 正規方程式求解；<b>交互作用迴歸</b>加入金額 × 情狀、金額 × 法院等 ${fmt(M.pairs.length + 35)} 個交互項並以 Ridge 正則化；<b>LightGBM</b> 為梯度提升樹，以隨機搜尋調參；
+    <b>ANN</b> 以 PyTorch 訓練（隱藏層 ${M.anns[0].layers.map(l => l.b.length).join('-')}、法院 Embedding、多任務學習），<b>ANN 集成</b>為 5 個不同亂數種子的 ANN 平均；<b>綜合集成</b>為驗證集表現最好的 ${ens} 平均；<b>M6 天數分類模型</b>以 LightGBM 與 ANN 分類器直接估計每一種天數的機率。
     所有預測都在瀏覽器內以匯出的模型參數計算。`;
   $('nTotal').textContent = fmt(M.n_total); $('nTest').textContent = fmt(M.n_test);
   $('ciB').textContent = M.ci.B;
+  $('dayK').textContent = DAY.common.length; $('dayAcc').textContent = fmt(DAY.acc.test * 100, 1) + '%'; $('dayTop3').textContent = fmt(DAY.acc.top3 * 100, 1) + '%';
 }
 function render() {
   $('amount').value = amtToSlider(state.amount); $('amountVal').innerHTML = `${fmt(state.amount)} <small>元</small>`;
   for (const k of ['court', 'item', 'econ']) $(k).value = state[k];
-  $('cmpModel').value = state.cmp;
+  $('cmpModel').value = state.cmp; $('ptOn').checked = state.ptOn; $('ptScope').value = state.ptScope; $('ptScope').disabled = !state.ptOn;
   document.querySelectorAll('input[data-flag]').forEach(cb => { cb.checked = !!state.flags[cb.dataset.flag]; cb.parentElement.classList.toggle('on', cb.checked); });
   $('smallWarn').style.display = M.court_n[M.courts.indexOf(state.court)] < 100 ? 'block' : 'none';
   const P = predictAll(state.amount, state.court, state.item, state.econ, state.flags);
@@ -327,16 +328,19 @@ function render() {
     el.querySelector('.verdict').innerHTML = `最可能：${PEN[cls]}，${verdictText(d, cls)}`;
     el.querySelector('.probs').innerHTML = PEN.map((p, k) => `<div class="prob ${k === cls ? 'max' : ''}"><span>${p}</span><div class="track"><div class="fill" style="width:${(r.prob[k] * 100).toFixed(1)}%"></div></div><span class="pv">${(r.prob[k] * 100).toFixed(0)}%</span></div>`).join('');
   });
+  { const x = rawX(state.amount, state.flags, state.econ, state.item), ci = M.courts.indexOf(state.court);
+    const pd = mDay([...x, ...onehot(ci)], stdX(x), ci), order = pd.map((p, k) => [p, k]).sort((a, b) => b[0] - a[0]).slice(0, 3), top = order[0][0];
+    $('dayTop').innerHTML = order.map(([p, k], i) => `<div class="dayrow ${i === 0 ? 'first' : ''}"><span class="d">${DAY.common[k]} 日</span><div class="track"><div class="fill" style="width:${(100 * p / top).toFixed(1)}%"></div></div><span class="pv">${(p * 100).toFixed(0)}%</span></div>`).join(''); }
   const maxD = Math.max(...M.models.map(n => toDays(P[n].reg)));
-  const color = (n) => n === 'M2 線性迴歸（含法院）' ? 'var(--lin)' : n === 'M9 ANN 集成（5 個模型）' ? 'var(--ann)' : n === 'M11 綜合集成' ? 'var(--ens)' : 'var(--other)';
-  $('allTable').innerHTML = `<tr><th>模型</th><th>預測刑度</th><th>95% 信賴區間</th><th>最可能刑種</th><th>刑種機率</th><th>測試集 MAE</th><th>刑種準確率</th><th title="預測日數對齊最接近的常見刑度後，與實際日數相同的比例（罰金 5,000 元與拘役 5 日皆為 5 日）">日數準確率</th></tr>` + M.models.map(n => {
+  const color = (n) => n === 'M1 線性迴歸（含法院）' ? 'var(--lin)' : n === 'M4 ANN 集成（5 個模型）' ? 'var(--ann)' : n === 'M5 綜合集成' ? 'var(--ens)' : 'var(--other)';
+  $('allTable').innerHTML = `<tr><th>模型</th><th>預測刑度</th><th>95% 信賴區間</th><th>最可能刑種</th><th>刑種機率</th><th>測試集 MAE</th><th>刑種準確率</th><th title="預測天數四捨五入後與實際換算天數完全相同的比例">日數：完全相同</th><th title="預測天數與實際天數相差在 10 日以內或一半以內（取較寬者）的比例">日數：±10日或±50%</th></tr>` + M.models.map(n => {
     const r = P[n], d = toDays(r.reg), cls = r.prob.indexOf(Math.max(...r.prob)), m = M.metrics[n];
     return `<tr><td><span class="swatch" style="background:${color(n)};margin-right:6px"></span>${SHORT[n]}</td>
       <td class="days">${fmt(d, d < 10 ? 1 : 0)} 日<span class="daybar" style="width:${Math.round(60 * d / maxD)}px;background:${color(n)}"></span></td>
       <td>${(([lo, hi]) => `${fmt(lo, lo < 10 ? 1 : 0)}～${fmt(hi, hi < 10 ? 1 : 0)}`)(ciDays(n, r.reg, ctx))} 日</td>
       <td>${PEN[cls]} ${(r.prob[cls] * 100).toFixed(0)}%</td>
       <td><div class="mini" title="罰金 ${(r.prob[0] * 100).toFixed(0)}%｜拘役 ${(r.prob[1] * 100).toFixed(0)}%｜有期徒刑 ${(r.prob[2] * 100).toFixed(0)}%">${r.prob.map((p, k) => `<span class="pen${k}" style="width:${(p * 100).toFixed(1)}%"></span>`).join('')}</div></td>
-      <td>${fmt(m.MAE_days, 2)} 日</td><td>${fmt(m.ACC * 100, 1)}%</td><td>${fmt(m.DAY_ACC_SNAP * 100, 1)}%</td></tr>`;
+      <td>${fmt(m.MAE_days, 2)} 日</td><td>${fmt(m.ACC * 100, 1)}%</td><td>${fmt(m.DAY_ACC * 100, 1)}%</td><td>${fmt(m.DAY_TOL * 100, 1)}%</td></tr>`;
   }).join('');
   drawCourts(); drawAmount();
 }
@@ -348,7 +352,7 @@ const hideTip = () => { tip.style.display = 'none'; };
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function niceTicks(max) { const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(s => max / s <= 6) || max / 5; const t = []; for (let v = 0; v <= max; v += step) t.push(Math.round(v)); return t; }
 function drawCourts() {
-  const svg = $('courtChart'), W = svg.clientWidth || 760, L = 'M2 線性迴歸（含法院）', C = state.cmp;
+  const svg = $('courtChart'), W = svg.clientWidth || 760, L = 'M1 線性迴歸（含法院）', C = state.cmp;
   const rows = M.courts.map((c, i) => ({ c, i, name: M.court_names[i] })).filter(r => M.court_n[r.i] >= 100).map(r => {
     const p = predictAll(state.amount, r.c, state.item, state.econ, state.flags, [L, C]); return { ...r, lin: toDays(p[L].reg), cmp: toDays(p[C].reg) };
   }).sort((a, b) => a.cmp - b.cmp);
@@ -376,14 +380,35 @@ function drawAmount() {
   const svg = $('amtChart'), W = svg.clientWidth || 760, H = 320, l = 48, r = 20, t = 14, b = 36, N = 50, pts = [];
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   for (let i = 0; i <= N; i++) { const a = AMT_MIN * Math.pow(AMT_MAX / AMT_MIN, i / N); const p = predictAll(a, state.court, state.item, state.econ, state.flags); const o = { a }; for (const n of M.models) o[n] = toDays(p[n].reg); pts.push(o); }
-  const ymax = Math.max(...pts.flatMap(p => M.models.map(n => p[n]))) * 1.08;
+  // 實際判決：範圍內的散點與各金額區間的中位數
+  const ci = M.courts.indexOf(state.court), sel = [];
+  if (state.ptOn) {
+    if (state.ptScope === 'court') { for (let i = 0; i < PTS.a.length; i++) if (PTS.c[i] === ci) sel.push(i); }
+    else for (let i = 0; i < Math.min(3000, PTS.a.length); i++) sel.push(i);   // points.json 已隨機排序，前 3,000 筆即隨機樣本
+  }
+  const medPts = [];
+  if (state.ptOn) {
+    const pool = state.ptScope === 'court' ? sel : PTS.a.map((_, i) => i), NB = 24, bins = Array.from({ length: NB }, () => []);
+    for (const i of pool) { const a = PTS.a[i]; if (a < AMT_MIN || a > AMT_MAX) continue; bins[Math.min(NB - 1, Math.floor(NB * Math.log(a / AMT_MIN) / Math.log(AMT_MAX / AMT_MIN)))].push(PTS.d[i]); }
+    bins.forEach((v, k) => { if (v.length >= 15) { v.sort((x, y) => x - y); medPts.push({ a: AMT_MIN * Math.pow(AMT_MAX / AMT_MIN, (k + 0.5) / NB), d: v[Math.floor(v.length / 2)], n: v.length }); } });
+  }
+  const predMax = Math.max(...pts.flatMap(p => M.models.map(n => p[n])));
+  const ymax = Math.max(predMax, ...medPts.map(p => p.d), state.ptOn ? 120 : 0) * 1.08;
   const X = (a) => l + (W - l - r) * Math.log(a / AMT_MIN) / Math.log(AMT_MAX / AMT_MIN), Y = (v) => H - b - (H - t - b) * v / ymax;
   let g = '';
   for (const v of niceTicks(ymax)) g += `<line x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--grid')}"/><text x="${l - 8}" y="${Y(v) + 4}" font-size="11" text-anchor="end">${fmt(v)}</text>`;
   for (const [a, lab] of [[10, '10'], [100, '100'], [1000, '1千'], [10000, '1萬'], [100000, '10萬'], [300000, '30萬']]) g += `<text x="${X(a)}" y="${H - 14}" font-size="11" text-anchor="middle">${lab}</text>`;
   g += `<text x="${l - 8}" y="${t - 2}" font-size="11" text-anchor="end">日</text><text x="${W - r}" y="${H - 1}" font-size="11" text-anchor="end">竊取金額（元，對數刻度）</text>`;
   g += `<line x1="${X(state.amount)}" x2="${X(state.amount)}" y1="${t}" y2="${H - b}" stroke="${css('--text-3')}" stroke-dasharray="4 4"/>`;
-  const hl = { 'M2 線性迴歸（含法院）': '--lin', 'M9 ANN 集成（5 個模型）': '--ann', 'M11 綜合集成': '--ens' };
+  let clipped = 0;
+  for (const i of sel) {
+    const a = PTS.a[i], d = PTS.d[i];
+    if (a < AMT_MIN || a > AMT_MAX || d > ymax) { clipped++; continue; }
+    g += `<circle cx="${X(a).toFixed(1)}" cy="${Y(d).toFixed(1)}" r="2.2" fill="${css('--pt')}" fill-opacity="0.35"/>`;
+  }
+  if (medPts.length) g += `<path d="${medPts.map((p, i) => (i ? 'L' : 'M') + X(p.a).toFixed(1) + ',' + Y(p.d).toFixed(1)).join('')}" fill="none" stroke="${css('--text')}" stroke-width="2" stroke-dasharray="6 4"/>`;
+  $('ptNote').textContent = state.ptOn ? `散點為${state.ptScope === 'court' ? `${M.court_names[ci]}地院全部 ${fmt(sel.length)} 筆` : `全部法院隨機 ${fmt(sel.length)} 筆`}實際判決（各種案件條件都有，因此比預測曲線分散）；虛線為實際判決在各金額區間的中位數${state.ptScope === 'court' ? '' : `（以全部 ${fmt(PTS.a.length)} 筆計算）`}。${clipped ? `另有 ${fmt(clipped)} 筆金額或刑度超出圖的範圍未顯示。` : ''}預測曲線是依上方輸入的案件條件計算。` : '';
+  const hl = { 'M1 線性迴歸（含法院）': '--lin', 'M4 ANN 集成（5 個模型）': '--ann', 'M5 綜合集成': '--ens' };
   for (const n of [...M.models.filter(n => !hl[n]), ...Object.keys(hl)])
     g += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p.a).toFixed(1) + ',' + Y(p[n]).toFixed(1)).join('')}" fill="none" stroke="${css(hl[n] || '--other')}" stroke-width="${hl[n] ? 2.4 : 1.3}" stroke-linejoin="round"/>`;
   g += `<g id="hover" style="display:none"><line id="hx" y1="${t}" y2="${H - b}" stroke="${css('--text-3')}"/>${Object.values(hl).map((c, i) => `<circle id="hc${i}" r="5" fill="${css(c)}" stroke="${css('--surface')}" stroke-width="2"/>`).join('')}</g>`;
@@ -399,8 +424,8 @@ function drawAmount() {
   hit.addEventListener('mouseleave', () => { hv.style.display = 'none'; hideTip(); });
   hit.addEventListener('click', e => { const { px } = idx(e); state.amount = niceRound(AMT_MIN * Math.pow(AMT_MAX / AMT_MIN, Math.max(0, Math.min(1, (px - l) / (W - l - r))))); render(); });
 }
-Promise.all(['model.json', 'knn.json', 'rf.json', 'hgb.json', 'lgb.json'].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })))
-  .then(([m, k, rf, h, g]) => { M = m; KNN = k; RF = rf; HGB = h; LGB = g; prepKNN(); $('loading').style.display = 'none'; $('app').style.display = ''; buildUI(); render();
+Promise.all(['model.json', 'lgb.json', 'day.json', 'points.json'].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })))
+  .then(([m, g, dy, pt]) => { M = m; LGB = g; DAY = dy; PTS = pt; $('loading').style.display = 'none'; $('app').style.display = ''; buildUI(); render();
     let tmr; window.addEventListener('resize', () => { clearTimeout(tmr); tmr = setTimeout(() => { drawCourts(); drawAmount(); }, 150); }); })
   .catch(e => { $('loading').textContent = '模型載入失敗：' + e; });
 </script>

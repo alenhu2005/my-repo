@@ -20,6 +20,7 @@ function readCSV(f, dir = OUT) {
 const S = readJSON('stats.json');
 const E = readJSON('stats_extra.json');
 const M = readJSON('model_stats.json');
+const DY = readJSON('day_model.json');
 const funnel = readCSV('funnel.csv', path.join(ROOT, 'data', 'processed'));
 const modelRes = readCSV('model_results.csv');
 const hp = readCSV('ann_hyperparam_search.csv');
@@ -49,4 +50,4 @@ D.results = Object.fromEntries(modelRes.map(r => [r[''], r]));
 D.ann = M.compare.ann;
 D.lin = M.compare.lin;
 D.bestHP = M.best_hp;
-module.exports = { readCSV, S, E, M, D, funnel, modelRes, hp, testEx, quick, courtFE, cf, fixedAmt, FIG, ROOT, OUT, n0, n1, n2, n3, pct, sgn, pfmt };
+module.exports = { readCSV, S, E, M, D, DY, funnel, modelRes, hp, testEx, quick, courtFE, cf, fixedAmt, FIG, ROOT, OUT, n0, n1, n2, n3, pct, sgn, pfmt };
