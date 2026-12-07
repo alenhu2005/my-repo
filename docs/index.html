@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>竊盜量刑預測器｜線性迴歸 vs 人工神經網路</title>
+<meta name="description" content="輸入竊取金額、審理法院與量刑情狀，比較 NumPy 線性迴歸與 PyTorch ANN 對普通竊盜罪刑度的預測。">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f3f6; --border: #e1e4ea;
+  --text: #191919; --text-2: #5c6370; --text-3: #8a909a;
+  --lin: #257de0; --ann: #f47230; --accent: #1e2a44; --grid: #eceef2;
+  --bar: #9fb4cf; --bar-max: #1e2a44; --warn-bg: #fff6e5; --warn-text: #7a5300;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #121418; --surface: #1b1e24; --surface-2: #23272f; --border: #2f343d;
+    --text: #efefef; --text-2: #a9afb9; --text-3: #7d838d;
+    --lin: #338ced; --ann: #e76624; --accent: #c9d6ee; --grid: #2a2e36;
+    --bar: #4a5b74; --bar-max: #c9d6ee; --warn-bg: #2d2717; --warn-text: #f0c66b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Heiti TC", system-ui, sans-serif; line-height: 1.55; }
+header { background: var(--accent); color: #fff; padding: 28px 20px 22px; }
+@media (prefers-color-scheme: dark) { header { background: #1e2a44; } }
+header .wrap, main { max-width: 1180px; margin: 0 auto; }
+header h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: .5px; }
+header p { margin: 0; opacity: .85; font-size: 14px; }
+main { padding: 20px; display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+.card h2 { font-size: 16px; margin: 0 0 12px; }
+.card h3 { font-size: 13px; color: var(--text-2); margin: 16px 0 8px; font-weight: 600; }
+label.field { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+select, input[type=number] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 14px; font-family: inherit; }
+.amount-val { font-size: 28px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.amount-val small { font-size: 14px; color: var(--text-2); font-weight: 400; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+@media (prefers-color-scheme: dark) { input[type=range] { accent-color: #8fb3ee; } }
+.ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: -2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border);
+  border-radius: 999px; font-size: 13px; cursor: pointer; user-select: none; background: var(--surface); }
+.chip input { margin: 0; accent-color: var(--accent); }
+.chip.on { background: var(--surface-2); border-color: var(--text-3); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.results { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 640px) { .results { grid-template-columns: 1fr; } }
+.model { border-radius: 12px; border: 1px solid var(--border); padding: 16px; background: var(--surface); position: relative; }
+.model .tag { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); font-weight: 600; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.big { font-size: 40px; font-weight: 700; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+.big small { font-size: 16px; font-weight: 400; color: var(--text-2); }
+.sub { font-size: 13px; color: var(--text-2); margin: 2px 0 10px; }
+.verdict { font-size: 15px; margin: 6px 0 12px; }
+.verdict b { font-size: 17px; }
+.prob { display: grid; grid-template-columns: 64px 1fr 48px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
+.prob .track { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+.prob .fill { height: 100%; background: var(--bar); border-radius: 5px; transition: width .2s; }
+.prob.max .fill { background: var(--bar-max); }
+.prob .pv { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.diff { margin-top: 14px; font-size: 14px; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; }
+.charts { display: grid; gap: 16px; margin-top: 16px; }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); margin-bottom: 6px; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg text { fill: var(--text-2); font-family: inherit; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; z-index: 10; white-space: nowrap; }
+.note { font-size: 12.5px; color: var(--text-2); }
+.warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 10px; display: none; }
+details { margin-top: 8px; }
+summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+table.metrics { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+table.metrics th, table.metrics td { border-bottom: 1px solid var(--border); padding: 6px 4px; text-align: right; }
+table.metrics th:first-child, table.metrics td:first-child { text-align: left; }
+footer { max-width: 1180px; margin: 0 auto; padding: 0 20px 40px; font-size: 12.5px; color: var(--text-3); }
+button.reset { background: none; border: 1px solid var(--border); color: var(--text-2); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>竊盜量刑預測器</h1>
+  <p>輸入竊取金額、審理法院與量刑情狀，比較 NumPy 線性迴歸與 PyTorch 人工神經網路（ANN）對普通竊盜罪（刑法第 320 條第 1 項）刑度的預測。</p>
+</div></header>
+
+<main>
+  <section class="card" aria-label="輸入條件">
+    <h2>案件條件</h2>
+    <label class="field" for="amount">竊取金額（新臺幣）</label>
+    <div class="amount-val" id="amountVal">1,000 <small>元</small></div>
+    <input type="range" id="amount" min="0" max="1000" step="1" aria-label="竊取金額">
+    <div class="ticks"><span>10</span><span>100</span><span>1千</span><span>1萬</span><span>10萬</span><span>30萬</span></div>
+
+    <h3>審理法院與年度</h3>
+    <div class="row2">
+      <div><label class="field" for="court">地方法院</label><select id="court"></select></div>
+      <div><label class="field" for="year">判決年度</label><select id="year"></select></div>
+    </div>
+    <div class="warn" id="smallWarn">此法院的訓練樣本很少，預測較不可靠。</div>
+
+    <h3>前科與累犯</h3>
+    <div class="chips" id="g1"></div>
+    <h3>犯後態度</h3>
+    <div class="chips" id="g2"></div>
+    <h3>犯罪情節</h3>
+    <div class="chips" id="g3"></div>
+    <h3>被告特徵與程序</h3>
+    <div class="chips" id="g4"></div>
+    <div style="margin-top:16px"><button class="reset" id="reset">恢復預設</button></div>
+  </section>
+
+  <section aria-label="預測結果">
+    <div class="results">
+      <div class="model" id="cardLin">
+        <div class="tag"><span class="swatch" style="background:var(--lin)"></span>線性迴歸（NumPy）</div>
+        <div class="big" id="linDays">–</div>
+        <div class="sub" id="linRange"></div>
+        <div class="verdict" id="linVerdict"></div>
+        <div id="linProbs"></div>
+      </div>
+      <div class="model" id="cardAnn">
+        <div class="tag"><span class="swatch" style="background:var(--ann)"></span>人工神經網路 ANN（PyTorch）</div>
+        <div class="big" id="annDays">–</div>
+        <div class="sub" id="annRange"></div>
+        <div class="verdict" id="annVerdict"></div>
+        <div id="annProbs"></div>
+      </div>
+    </div>
+    <div class="diff card" id="diff" style="margin-top:16px"></div>
+
+    <div class="charts">
+      <div class="card">
+        <h2>同樣的案件，換一個法院審理</h2>
+        <div class="legend"><span><span class="swatch" style="background:var(--lin)"></span>線性迴歸</span><span><span class="swatch" style="background:var(--ann)"></span>ANN</span><span class="note">依 ANN 預測由輕到重排序；粗體為目前選擇的法院；不含樣本過少的離島法院</span></div>
+        <svg id="courtChart" width="100%" role="img" aria-label="各地方法院預測刑度比較圖"></svg>
+      </div>
+      <div class="card">
+        <h2>竊取金額與預測刑度</h2>
+        <div class="legend"><span><span class="swatch" style="background:var(--lin)"></span>線性迴歸</span><span><span class="swatch" style="background:var(--ann)"></span>ANN</span><span class="note">其他條件固定，只改變金額；虛線為目前金額</span></div>
+        <svg id="amtChart" width="100%" height="300" role="img" aria-label="竊取金額與預測刑度曲線"></svg>
+      </div>
+      <div class="card">
+        <h2>關於模型</h2>
+        <p class="note" id="aboutText"></p>
+        <table class="metrics" id="metrics"></table>
+        <details><summary>如何換算「刑度（日）」？</summary>
+          <p class="note">模型以「日」為單位預測刑度：有期徒刑 1 月 = 30 日、拘役 X 日 = X 日、罰金依易服勞役標準（1,000 元折算 1 日）換算。因此罰金案件的「日數」可對應罰金金額（日數 × 1,000 元）。預測值為模型對同類案件的典型刑度，括號內為測試集上 50% 案件落入的範圍。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  資料來源：司法院法學資料檢索系統，2019/01–2026/11 全國地方法院普通竊盜判決（清洗後 <span id="nTotal">–</span> 筆）。本工具為課程專題之統計模型展示，預測結果僅反映過去判決的統計規律，<b>不構成法律意見</b>，也不代表任何個案的實際判決。
+</footer>
+<div class="tip" id="tip"></div>
+
+<script>
+const FLAGS = {
+  recidivist: ['累犯', 1], recid_enhanced: ['依累犯加重其刑', 1], prior_theft: ['有竊盜前科', 1], clean_record: ['素行良好／無前科', 1],
+  confess: ['坦承犯行', 2], settled: ['已和解／賠償', 2], returned: ['贓物已發還', 2],
+  joint: ['共同犯罪', 3], supermarket: ['在商店／超商行竊', 3], vehicle: ['涉及交通工具', 3], cash: ['竊取現金／錢包', 3],
+  foreigner: ['外國籍被告', 4], disability: ['身心障礙／精神狀況', 4], elderly: ['高齡被告', 4], flag_simple: ['簡易判決程序', 4],
+};
+const DEFAULTS = { amount: 1000, court: 'TPD', year: 2025, flags: { confess: 1, flag_simple: 1 } };
+const PEN = ['罰金', '拘役', '有期徒刑'];
+const AMT_MIN = 10, AMT_MAX = 300000;
+let M = null;
+const state = { amount: DEFAULTS.amount, court: DEFAULTS.court, year: DEFAULTS.year, flags: { ...DEFAULTS.flags } };
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 0) => Number(v).toLocaleString('zh-TW', { maximumFractionDigits: d, minimumFractionDigits: d });
+const sliderToAmt = (v) => { const a = AMT_MIN * Math.pow(AMT_MAX / AMT_MIN, v / 1000); return niceRound(a); };
+const amtToSlider = (a) => Math.round(1000 * Math.log(a / AMT_MIN) / Math.log(AMT_MAX / AMT_MIN));
+function niceRound(a) { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(a)) - 1)); return Math.round(a / p) * p; }
+const softmax = (z) => { const m = Math.max(...z); const e = z.map(v => Math.exp(v - m)); const s = e.reduce((a, b) => a + b, 0); return e.map(v => v / s); };
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+
+// ---- 特徵建構（與 src/05_model.py 相同）----
+function features(amount, year, flags) {
+  const z = (Math.log10(amount) - M.la_mu) / M.la_sd;
+  const x = [z, z * z, (year - M.year_center) / M.year_scale, ...M.bin.map(k => flags[k] ? 1 : 0), 0, 1, 0]; // 金額來源 = 逐項
+  return x.map((v, i) => (v - M.mu[i]) / M.sd[i]);
+}
+function predictLinear(xs, ci) {
+  const oh = M.courts.map((_, j) => (j === ci ? 1 : 0)).slice(1);
+  const A = [1, ...xs, ...oh];
+  const reg = dot(A, M.linear.beta);
+  const logits = [0, 1, 2].map(k => A.reduce((s, v, i) => s + v * M.linear.W_cls[i][k], 0));
+  return { reg, prob: softmax(logits) };
+}
+function predictANN(xs, ci) {
+  let h = [...xs, ...M.ann.emb[ci]];
+  for (const L of M.ann.layers) {
+    h = L.W.map((row, j) => {
+      const v = dot(row, h) + L.b[j];
+      const bn = (v - L.bn_mean[j]) / Math.sqrt(L.bn_var[j] + 1e-5) * L.bn_w[j] + L.bn_b[j];
+      return Math.max(0, bn);
+    });
+  }
+  const reg = dot(M.ann.reg_W[0], h) + M.ann.reg_b[0];
+  const prob = softmax(M.ann.cls_W.map((row, k) => dot(row, h) + M.ann.cls_b[k]));
+  return { reg, prob };
+}
+const toDays = (r) => Math.max(0, Math.expm1(r));
+function predictBoth(amount, court, year, flags) {
+  const xs = features(amount, year, flags); const ci = M.courts.indexOf(court);
+  return { lin: predictLinear(xs, ci), ann: predictANN(xs, ci) };
+}
+function verdictText(days, cls) {
+  if (cls === 0) return `罰金約 <b>${fmt(Math.max(1, Math.round(days)) * 1000)}</b> 元`;
+  if (cls === 1) return `拘役約 <b>${fmt(Math.min(Math.max(1, Math.round(days)), 120))}</b> 日`;
+  const m = Math.max(2, Math.round(days / 30 * 2) / 2); return `有期徒刑約 <b>${fmt(m, m % 1 ? 1 : 0)}</b> 個月`;
+}
+
+// ---- 介面 ----
+function buildUI() {
+  const order = M.courts.map((c, i) => i).sort((a, b) => M.court_names[a].localeCompare(M.court_names[b], 'zh-Hant'));
+  const regionOrder = ['北部', '中部', '南部', '東部', '離島'];
+  $('court').innerHTML = regionOrder.map(r => `<optgroup label="${r}">` + order.filter(i => M.court_regions[i] === r)
+    .map(i => `<option value="${M.courts[i]}">${M.court_names[i]}地院${M.court_n[i] < 100 ? '（樣本少）' : ''}</option>`).join('') + '</optgroup>').join('');
+  $('year').innerHTML = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026].map(y => `<option value="${y}">${y}（民 ${y - 1911}）</option>`).join('');
+  for (const [k, [label, g]] of Object.entries(FLAGS)) {
+    const el = document.createElement('label'); el.className = 'chip'; el.dataset.key = k;
+    el.innerHTML = `<input type="checkbox" data-flag="${k}">${label}`;
+    $('g' + g).appendChild(el);
+  }
+  document.querySelectorAll('input[data-flag]').forEach(cb => cb.addEventListener('change', e => {
+    const k = e.target.dataset.flag; state.flags[k] = e.target.checked ? 1 : 0;
+    if (k === 'recid_enhanced' && e.target.checked) state.flags.recidivist = 1;
+    if (k === 'recidivist' && !e.target.checked) state.flags.recid_enhanced = 0;
+    if (k === 'clean_record' && e.target.checked) { state.flags.prior_theft = 0; state.flags.recidivist = 0; state.flags.recid_enhanced = 0; }
+    if ((k === 'prior_theft' || k === 'recidivist') && e.target.checked) state.flags.clean_record = 0;
+    render();
+  }));
+  $('amount').addEventListener('input', e => { state.amount = sliderToAmt(+e.target.value); render(); });
+  $('court').addEventListener('change', e => { state.court = e.target.value; render(); });
+  $('year').addEventListener('change', e => { state.year = +e.target.value; render(); });
+  $('reset').addEventListener('click', () => { Object.assign(state, { amount: DEFAULTS.amount, court: DEFAULTS.court, year: DEFAULTS.year, flags: { ...DEFAULTS.flags } }); render(); });
+  const ml = M.metrics.linear, ma = M.metrics.ann;
+  $('metrics').innerHTML = `<tr><th>測試集表現（n = ${fmt(M.n_test)}）</th><th>刑度 MAE（日）</th><th>R²（log 刑度）</th><th>刑種準確率</th></tr>
+    <tr><td><span class="swatch" style="background:var(--lin)"></span> 線性迴歸</td><td>${fmt(ml.MAE_days, 1)}</td><td>${fmt(ml.R2_log, 3)}</td><td>${fmt(ml.ACC * 100, 1)}%</td></tr>
+    <tr><td><span class="swatch" style="background:var(--ann)"></span> ANN</td><td>${fmt(ma.MAE_days, 1)}</td><td>${fmt(ma.R2_log, 3)}</td><td>${fmt(ma.ACC * 100, 1)}%</td></tr>`;
+  $('aboutText').innerHTML = `兩個模型使用相同的 21 項案件特徵（log 金額、金額平方、年度、15 項情狀、金額來源）與審理法院，以 ${fmt(M.n_train)} 筆判決訓練。<b>線性迴歸</b>以 NumPy 正規方程式求解，刑種另以 softmax 迴歸預測；<b>ANN</b> 以 PyTorch 訓練，法院以 Embedding 表示，隱藏層 ${M.ann.layers.map(l => l.b.length).join('-')}，同時預測刑度與刑種（多任務學習）。網頁中的預測完全在瀏覽器內以匯出的模型權重計算。`;
+  $('nTotal').textContent = fmt(M.n_total);
+}
+
+function render() {
+  $('amount').value = amtToSlider(state.amount);
+  $('amountVal').innerHTML = `${fmt(state.amount)} <small>元</small>`;
+  $('court').value = state.court; $('year').value = state.year;
+  document.querySelectorAll('input[data-flag]').forEach(cb => { cb.checked = !!state.flags[cb.dataset.flag]; cb.parentElement.classList.toggle('on', cb.checked); });
+  const ci = M.courts.indexOf(state.court);
+  $('smallWarn').style.display = M.court_n[ci] < 100 ? 'block' : 'none';
+  const p = predictBoth(state.amount, state.court, state.year, state.flags);
+  for (const [key, r, q] of [['lin', p.lin, M.linear.res_q], ['ann', p.ann, M.ann.res_q]]) {
+    const d = toDays(r.reg), cls = r.prob.indexOf(Math.max(...r.prob));
+    $(key + 'Days').innerHTML = `${fmt(d, d < 10 ? 1 : 0)} <small>日</small>`;
+    $(key + 'Range').textContent = `典型範圍 ${fmt(toDays(r.reg + q[1]))}～${fmt(toDays(r.reg + q[2]))} 日`;
+    $(key + 'Verdict').innerHTML = `最可能：${PEN[cls]}，${verdictText(d, cls)}`;
+    $(key + 'Probs').innerHTML = PEN.map((n, k) => `<div class="prob ${k === cls ? 'max' : ''}"><span>${n}</span><div class="track"><div class="fill" style="width:${(r.prob[k] * 100).toFixed(1)}%"></div></div><span class="pv">${(r.prob[k] * 100).toFixed(0)}%</span></div>`).join('');
+  }
+  const dl = toDays(p.lin.reg), da = toDays(p.ann.reg);
+  $('diff').innerHTML = `兩個模型相差 <b>${fmt(Math.abs(da - dl), 1)} 日</b>（ANN ${da >= dl ? '較重' : '較輕'}）。${Math.abs(da - dl) / Math.max(dl, 1) > 0.25 ? '差距較大，通常發生在金額極端或多項加重情狀同時存在的案件，ANN 能學到線性模型表達不了的交互作用。' : '兩者預測接近：多數案件中，金額、前科與法院以近似「相加」的方式影響刑度，線性模型已能掌握主要規律。'}`;
+  drawCourts(); drawAmount();
+}
+
+// ---- 圖表 ----
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8); tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+const hideTip = () => { tip.style.display = 'none'; };
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function drawCourts() {
+  const svg = $('courtChart'); const W = svg.clientWidth || 760;
+  const rows = M.courts.map((c, i) => ({ c, i, name: M.court_names[i] })).filter(r => M.court_n[r.i] >= 100)
+    .map(r => ({ ...r, ...(() => { const p = predictBoth(state.amount, r.c, state.year, state.flags); return { lin: toDays(p.lin.reg), ann: toDays(p.ann.reg) }; })() }))
+    .sort((a, b) => a.ann - b.ann);
+  const rh = 24, top = 8, left = 84, right = 56, H = top + rows.length * rh + 28;
+  svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const max = Math.max(...rows.map(r => Math.max(r.lin, r.ann))) * 1.08;
+  const x = (v) => left + (W - left - right) * v / max;
+  let g = '';
+  const ticks = niceTicks(max);
+  for (const t of ticks) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${H - 24}" stroke="${css('--grid')}"/><text x="${x(t)}" y="${H - 8}" font-size="11" text-anchor="middle">${fmt(t)}</text>`;
+  g += `<text x="${W - right + 6}" y="${H - 8}" font-size="11">日</text>`;
+  rows.forEach((r, k) => {
+    const y = top + k * rh + rh / 2; const sel = r.c === state.court;
+    g += `<g class="row" data-k="${k}">`;
+    g += `<rect x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="${sel ? css('--surface-2') : 'transparent'}"/>`;
+    g += `<text x="${left - 10}" y="${y + 4}" font-size="12" text-anchor="end" ${sel ? `font-weight="700" style="fill:${css('--text')}"` : ''}>${r.name}地院</text>`;
+    g += `<line x1="${x(Math.min(r.lin, r.ann))}" x2="${x(Math.max(r.lin, r.ann))}" y1="${y}" y2="${y}" stroke="${css('--text-3')}" stroke-width="2"/>`;
+    g += `<circle cx="${x(r.lin)}" cy="${y}" r="5.5" fill="${css('--lin')}" stroke="${css('--surface')}" stroke-width="2"/>`;
+    g += `<circle cx="${x(r.ann)}" cy="${y}" r="5.5" fill="${css('--ann')}" stroke="${css('--surface')}" stroke-width="2"/>`;
+    if (sel || k === 0 || k === rows.length - 1) g += `<text x="${x(Math.max(r.lin, r.ann)) + 10}" y="${y + 4}" font-size="11">${fmt(r.ann, 0)}</text>`;
+    g += `</g>`;
+  });
+  svg.innerHTML = g;
+  svg.querySelectorAll('.row').forEach(el => {
+    const r = rows[+el.dataset.k];
+    el.addEventListener('mousemove', e => showTip(e, `<b>${r.name}地院</b><br><span style="color:${css('--lin')}">●</span> 線性迴歸 ${fmt(r.lin, 1)} 日<br><span style="color:${css('--ann')}">●</span> ANN ${fmt(r.ann, 1)} 日`));
+    el.addEventListener('mouseleave', hideTip);
+    el.addEventListener('click', () => { state.court = r.c; render(); });
+    el.style.cursor = 'pointer';
+  });
+}
+function niceTicks(max) { const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].map(s => s * Math.pow(10, Math.floor(Math.log10(max / 5)) - 0)).find(s => max / s <= 6) || max / 5; const t = []; for (let v = 0; v <= max; v += step) t.push(Math.round(v)); return t; }
+
+function drawAmount() {
+  const svg = $('amtChart'); const W = svg.clientWidth || 760, H = 300, l = 48, r = 20, t = 14, b = 36;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const N = 80, pts = [];
+  for (let i = 0; i <= N; i++) { const a = AMT_MIN * Math.pow(AMT_MAX / AMT_MIN, i / N); const p = predictBoth(a, state.court, state.year, state.flags); pts.push({ a, lin: toDays(p.lin.reg), ann: toDays(p.ann.reg) }); }
+  const ymax = Math.max(...pts.map(p => Math.max(p.lin, p.ann))) * 1.1;
+  const X = (a) => l + (W - l - r) * Math.log(a / AMT_MIN) / Math.log(AMT_MAX / AMT_MIN), Y = (v) => H - b - (H - t - b) * v / ymax;
+  let g = '';
+  for (const v of niceTicks(ymax)) g += `<line x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--grid')}"/><text x="${l - 8}" y="${Y(v) + 4}" font-size="11" text-anchor="end">${fmt(v)}</text>`;
+  for (const [a, lab] of [[10, '10'], [100, '100'], [1000, '1千'], [10000, '1萬'], [100000, '10萬'], [300000, '30萬']]) g += `<text x="${X(a)}" y="${H - 14}" font-size="11" text-anchor="middle">${lab}</text>`;
+  g += `<text x="${l - 8}" y="${t - 2}" font-size="11" text-anchor="end">日</text><text x="${W - r}" y="${H - 1}" font-size="11" text-anchor="end">竊取金額（元，對數刻度）</text>`;
+  g += `<line x1="${X(state.amount)}" x2="${X(state.amount)}" y1="${t}" y2="${H - b}" stroke="${css('--text-3')}" stroke-dasharray="4 4"/>`;
+  for (const [k, c] of [['lin', '--lin'], ['ann', '--ann']]) g += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p.a).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join('')}" fill="none" stroke="${css(c)}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  g += `<g id="hover" style="display:none"><line id="hx" y1="${t}" y2="${H - b}" stroke="${css('--text-3')}"/><circle id="h1" r="5" fill="${css('--lin')}" stroke="${css('--surface')}" stroke-width="2"/><circle id="h2" r="5" fill="${css('--ann')}" stroke="${css('--surface')}" stroke-width="2"/></g>`;
+  g += `<rect id="hit" x="${l}" y="${t}" width="${W - l - r}" height="${H - t - b}" fill="transparent"/>`;
+  svg.innerHTML = g;
+  const hit = svg.querySelector('#hit'), hv = svg.querySelector('#hover');
+  hit.addEventListener('mousemove', e => {
+    const rect = svg.getBoundingClientRect(); const px = (e.clientX - rect.left) * W / rect.width;
+    const i = Math.max(0, Math.min(N, Math.round((px - l) / (W - l - r) * N))); const p = pts[i];
+    hv.style.display = ''; svg.querySelector('#hx').setAttribute('x1', X(p.a)); svg.querySelector('#hx').setAttribute('x2', X(p.a));
+    svg.querySelector('#h1').setAttribute('cx', X(p.a)); svg.querySelector('#h1').setAttribute('cy', Y(p.lin));
+    svg.querySelector('#h2').setAttribute('cx', X(p.a)); svg.querySelector('#h2').setAttribute('cy', Y(p.ann));
+    showTip(e, `<b>竊取 ${fmt(niceRound(p.a))} 元</b><br><span style="color:${css('--lin')}">●</span> 線性迴歸 ${fmt(p.lin, 1)} 日<br><span style="color:${css('--ann')}">●</span> ANN ${fmt(p.ann, 1)} 日`);
+  });
+  hit.addEventListener('mouseleave', () => { hv.style.display = 'none'; hideTip(); });
+  hit.addEventListener('click', e => { const rect = svg.getBoundingClientRect(); const px = (e.clientX - rect.left) * W / rect.width; state.amount = niceRound(AMT_MIN * Math.pow(AMT_MAX / AMT_MIN, (px - l) / (W - l - r))); render(); });
+}
+
+fetch('model.json').then(r => r.json()).then(m => { M = m; buildUI(); render(); window.addEventListener('resize', () => { drawCourts(); drawAmount(); }); })
+  .catch(e => { document.querySelector('main').innerHTML = '<p style="padding:20px">模型載入失敗：' + e + '</p>'; });
+</script>
+</body>
+</html>

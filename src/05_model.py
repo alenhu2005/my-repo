@@ -81,12 +81,13 @@ def softmax_reg(A_tr, y, A_te, epochs=300, lr=0.5):
     for _ in range(epochs):
         P = np.exp(A_tr @ W - (A_tr @ W).max(1, keepdims=True)); P /= P.sum(1, keepdims=True)
         W -= lr * (A_tr.T @ (P - Y) / len(A_tr) + 1e-4 * W)
+    softmax_reg.W = W
     return (A_te @ W).argmax(1)
 onehot = np.eye(len(COURTS), dtype=np.float32)[cidx]
 p, beta_ols = np_ols(Xs[tr], y_reg[tr], Xs[te]); evaluate('M1 線性迴歸 NumPy（無法院）', p, softmax_reg(Xs[tr], y_cls[tr], Xs[te]))
 XC = np.column_stack([Xs, onehot[:, 1:]])
 t_lin = time.time()
-p, beta_lin2 = np_ols(XC[tr], y_reg[tr], XC[te]); evaluate('M2 線性迴歸 NumPy（+法院）', p, softmax_reg(XC[tr], y_cls[tr], XC[te]))
+p, beta_lin2 = np_ols(XC[tr], y_reg[tr], XC[te]); evaluate('M2 線性迴歸 NumPy（+法院）', p, softmax_reg(XC[tr], y_cls[tr], XC[te])); W_lin2 = softmax_reg.W.copy()
 LIN_SEC = time.time() - t_lin
 OLS_COEF = dict(zip(['截距'] + FEAT_NAMES, beta_ols.round(4).tolist()))
 
@@ -177,11 +178,11 @@ def fit(name, max_epochs=80, patience=8, lr=2e-3, **kw):
         lva, _, _ = run(model, va)
         sched.step(lva); hist.append((ltr, lva))
         if lva < best - 1e-4:
-            best, wait = lva, 0; torch.save(model.state_dict(), os.path.join(MOD, f'{name[:2]}.pt'))
+            best, wait = lva, 0; torch.save(model.state_dict(), os.path.join(MOD, f'{name.split()[0]}.pt'))
         else:
             wait += 1
             if wait >= patience: break
-    model.load_state_dict(torch.load(os.path.join(MOD, f'{name[:2]}.pt')))
+    model.load_state_dict(torch.load(os.path.join(MOD, f'{name.split()[0]}.pt')))
     _, pr, pc = run(model, te)
     evaluate(name, pr, pc.argmax(1))
     results[name].update({'epochs': len(hist), 'train_sec': round(time.time() - t0, 1),
@@ -526,3 +527,34 @@ json.dump({'results': results, 'time_split': TIME_RESULT, 'best': best_name, 'co
            'compare': COMPARE, 'test_stats': TEST_STATS, 'test_examples': TEST_EXAMPLES, 'best_hp': {k: (list(v) if isinstance(v, tuple) else v) for k, v in BEST_HP.items()}, 'hp_top': HP.head(8).to_dict('records'), 'n_hp': len(HP), 'std_curves': STD_CURVES, 'std_prison': STD_PRISON, 'n_features': X.shape[1], 'n_courts': len(COURTS), 'amount_norm': [float(la_mu), float(la_sd)]},
           open(os.path.join(OUT, 'model_stats.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print('best', best_name, 'r_cf_fe', r_cf_fe, 'time', TIME_RESULT)
+
+
+# ---------------- 匯出網頁版模型（docs/model.json）----------------
+def _t(x): return np.round(x.detach().numpy() if hasattr(x, 'detach') else np.asarray(x), 6).tolist()
+sd5 = m5.state_dict()
+layers = []
+k = 0
+while f'trunk.{k}.weight' in sd5:
+    layers.append({'W': _t(sd5[f'trunk.{k}.weight']), 'b': _t(sd5[f'trunk.{k}.bias']),
+                   'bn_w': _t(sd5[f'trunk.{k+1}.weight']), 'bn_b': _t(sd5[f'trunk.{k+1}.bias']),
+                   'bn_mean': _t(sd5[f'trunk.{k+1}.running_mean']), 'bn_var': _t(sd5[f'trunk.{k+1}.running_var'])})
+    k += 4
+res_ann = y_reg[te] - preds['M5 ANN + 法院 Embedding'][0]; res_lin = y_reg[te] - preds['M2 線性迴歸 NumPy（+法院）'][0]
+WEB = {'feat_names': FEAT_NAMES, 'bin': BIN, 'la_mu': float(la_mu), 'la_sd': float(la_sd), 'year_center': 2022.5, 'year_scale': 2.5,
+       'mu': _t(mu), 'sd': _t(sd), 'courts': COURTS,
+       'court_names': [names_map.loc[c, 'court_name'] for c in COURTS], 'court_regions': [names_map.loc[c, 'region'] for c in COURTS],
+       'court_n': [int((df.court == c).sum()) for c in COURTS],
+       'linear': {'beta': _t(beta_lin2), 'W_cls': _t(W_lin2), 'res_q': _t(np.quantile(res_lin, [0.1, 0.25, 0.75, 0.9]))},
+       'ann': {'emb': _t(sd5['court_emb.weight']), 'layers': layers, 'reg_W': _t(sd5['head_reg.weight']), 'reg_b': _t(sd5['head_reg.bias']),
+               'cls_W': _t(sd5['head_cls.weight']), 'cls_b': _t(sd5['head_cls.bias']), 'res_q': _t(np.quantile(res_ann, [0.1, 0.25, 0.75, 0.9]))},
+       'metrics': {'linear': results['M2 線性迴歸 NumPy（+法院）'], 'ann': results['M5 ANN + 法院 Embedding']},
+       'n_train': int(len(tr)), 'n_test': int(len(te)), 'n_total': int(len(df))}
+# 驗證用：幾筆測試案件的 Python 預測值，供 JS 實作比對
+chk = te[:5]
+with torch.no_grad():
+    pa = m5(Xt[chk], Ct[chk]); 
+WEB['check'] = [{'x_raw': _t(X[i]), 'court': int(cidx[i]), 'ann_reg': float(pa[0][j]), 'ann_prob': _t(pa[1][j].softmax(0)),
+                 'lin_reg': float(np.concatenate([[1], Xs[i], onehot[i][1:]]) @ beta_lin2)} for j, i in enumerate(chk)]
+os.makedirs(os.path.join(ROOT, 'docs'), exist_ok=True)
+json.dump(WEB, open(os.path.join(ROOT, 'docs', 'model.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+print('exported docs/model.json')

@@ -40,7 +40,7 @@
    "ACC": 0.6430868167202572,
    "F1_macro": 0.5941499072365688,
    "epochs": 51,
-   "train_sec": 13.2,
+   "train_sec": 15.5,
    "params": 11716
   },
   "M5 ANN + 法院 Embedding": {
@@ -51,7 +51,7 @@
    "ACC": 0.6680537166635143,
    "F1_macro": 0.6244004261643008,
    "epochs": 32,
-   "train_sec": 8.4,
+   "train_sec": 9.3,
    "params": 12916
   },
   "M6 ANN + 法院 Embedding + 文字": {
@@ -62,7 +62,7 @@
    "ACC": 0.6652165689426897,
    "F1_macro": 0.608346942728495,
    "epochs": 13,
-   "train_sec": 57.7,
+   "train_sec": 58.7,
    "params": 4211316
   }
  },
@@ -74,7 +74,7 @@
   "ACC": 0.631578947368421,
   "F1_macro": 0.6124635847414269,
   "epochs": 53,
-  "train_sec": 15.2,
+  "train_sec": 14.9,
   "params": 12916
  },
  "best": "M5 ANN + 法院 Embedding",
@@ -638,8 +638,8 @@
   "f1_ann": 0.6244004261643008,
   "params_lin": 43,
   "params_ann": 12916,
-  "sec_lin": 1.0221514701843262,
-  "sec_ann": 8.4,
+  "sec_lin": 1.1594855785369873,
+  "sec_ann": 9.3,
   "gap_profile": {
    "amount_median_all": 1345.0,
    "amount_median_gap": 20000.0,

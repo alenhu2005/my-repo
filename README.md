@@ -4,6 +4,13 @@
 經清洗後得到 35,237 筆「單一被告、單一普通竊盜罪、適用 2019 年修正後新法」的判決，分析竊取金額與量刑的關係、
 各地方法院（及法官）在「偷同樣金額」時的量刑差異，並以 NumPy 線性迴歸與 PyTorch 人工神經網路（ANN）預測刑度與刑種。
 
+## 線上量刑預測器
+
+👉 **https://alenhu2005.github.io/my-repo/**
+
+輸入竊取金額（滑桿）、審理法院、判決年度與 15 項量刑情狀，即時比較 NumPy 線性迴歸與 PyTorch ANN 的預測刑度、刑種機率，
+並顯示「同樣案件換一個法院」與「金額變化」的預測曲線。模型權重匯出為 `docs/model.json`，預測完全在瀏覽器內計算。
+
 ## 主要結果
 
 | 項目 | 結果 |
@@ -33,6 +40,7 @@ src/
 report/                 Word（docx）與 PPT（pptxgenjs）產生程式
 figures/                所有圖表
 output/                 分析結果（CSV/JSON）與期末報告 Word、PPT（匿名版、實名版）
+docs/                   GitHub Pages 量刑預測器（index.html + model.json）
 run_all.sh              一鍵重跑：清洗 → 分析 → 模型 → 報告
 ```
 
