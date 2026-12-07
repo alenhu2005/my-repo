@@ -162,7 +162,17 @@ def parse_doc(court, d):
     rec['n_pen'] = len(re.findall(r'處(?:有期徒刑|拘役|罰金)', main))
     rec['flag_single'] = (len(crimes) == 1 and rec['n_theft'] == 1 and '又犯' not in main and '應執行' not in main and rec['n_pen'] == 1)
     rec['flag_joint_fine'] = bool(re.search(r'併科罰金', first_sentence_after(main)))
-    rec['flag_aggravated'] = '加重竊盜' in main
+    rec['n_counts'] = len(re.findall(r'犯竊盜(?:未遂)?罪', main))
+    rec['only_theft'] = all(('竊盜' in c_) and ('加重' not in c_) for c_ in crimes) if crimes else False
+    ex = re.search(r'應執行(有期徒刑|拘役)(?:(%s)年)?(?:(%s)[個]?月)?(?:(%s)日)?([^。]*)' % (NUM_RE, NUM_RE, NUM_RE), main)
+    rec['n_exec'] = main.count('應執行')
+    rec['exec_type'] = ex.group(1) if ex else None
+    rec['exec_m'] = ((cn2num(ex.group(2)) or 0) * 12 + (cn2num(ex.group(3)) or 0)) if ex and ex.group(1) == '有期徒刑' else np.nan
+    rec['exec_yike'] = bool(ex and '易科罰金' in ex.group(5))
+    rec['main_yike'] = '易科罰金' in first_sentence_after(main)
+    rec['probation_any'] = '緩刑' in main
+    # 加重竊盜：「犯加重竊盜罪」，或寫成「侵入住宅／攜帶兇器／結夥三人以上／毀越門窗…而犯竊盜罪」（刑法第321條各款）
+    rec['flag_aggravated'] = ('加重竊盜' in main) or bool(re.search(r'(?:侵入|攜帶兇器|結夥|毀越|毀壞|踰越|安全設備|乘火災|乘水災|災害|車站|港埠|航空站|埠頭|住宅|門窗|牆垣)[^，。；]{0,14}?而犯竊盜罪', main))
     rec['flag_attempt'] = '未遂' in main
     rec['flag_acquit'] = bool(re.search(r'無罪|免訴|不受理|管轄錯誤', main))
     rec['flag_first_instance'] = not re.search(r'上|抗|聲|附民|重|再', rec['case_word'].replace('上訴', '上'))
