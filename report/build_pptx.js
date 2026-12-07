@@ -18,6 +18,7 @@ const THEME = { name: 'Judgment', headFontFace: FONT, bodyFontFace: FONT,
     accent4: 'C0504D', accent5: '3C8D6E', accent6: '8E6BB8', hlink: '2E5C8A', folHlink: '7A8CA5' } };
 const HEX = THEME.colors;
 
+const WEB_URL = 'https://alenhu2005.github.io/my-repo/';
 const pres = new pptxgen();
 pres.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5
 pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
@@ -352,6 +353,15 @@ img(s, 'fig17_factor_effects.png', MX, 1.3, 7.4, 5.6, '情狀因素');
 const fxs = Object.values(E.factor_effects).sort((a, b) => b.pct - a.pct);
 bullets(s, [...fxs.slice(0, 3).map(f => `**${f.label}**：${sgn(f.pct)}%`), ...fxs.slice(-2).map(f => `**${f.label}**：${sgn(f.pct)}%`), '方向符合刑法第 57 條：素行、犯後態度、所生損害'], 8.3, 1.5, 4.4, 5, 13);
 
+s = content('線上量刑預測器：輸入條件，比較兩個模型');
+img(s, 'web_screenshot.png', MX, 1.3, 7.4, 5.55, '量刑預測器網頁截圖');
+s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.35, y: 1.3, w: 4.35, h: 5.55, fill: { color: HEX.lt2 }, line: { color: 'DDE2EA', width: 0.75 }, rectRadius: 0.08 });
+s.addImage({ path: path.join(FIG, 'qr_web.png'), x: 9.33, y: 1.5, w: 2.4, h: 2.4, altText: '量刑預測器網址 QR code', objectName: 'qr-web', hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } });
+s.addText('手機掃描，立即試用', { x: 8.5, y: 3.95, w: 4.05, h: 0.35, fontSize: 13, color: HEX.accent3, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
+s.addText([{ text: WEB_URL, options: { hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } } }], { x: 8.5, y: 4.3, w: 4.05, h: 0.4, fontSize: 14, bold: true, color: HEX.accent2, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
+bullets(s, ['金額滑桿、法院、年度、15 項情狀', '線性迴歸 vs ANN 即時對照', '同案件換 19 所法院的預測', '模型權重在瀏覽器內計算'], 8.6, 4.85, 3.95, 1.9, 13);
+note(s, '現場可以請台下掃 QR code，或直接示範：把金額從 1 千拉到 1 萬、勾選累犯、切換法院，看兩個模型的預測怎麼變。');
+
 // ===== 結論 =====
 section('結論', '');
 s = content('結論');
@@ -368,6 +378,10 @@ bullets(s, ['用中文 BERT 取代字元 bigram', '納入數罪併罰案件（�
 
 s = pres.addSlide({ masterName: 'SECTION', sectionTitle: secName });
 s.addText('謝謝聆聽', { placeholder: 'title' }); s.addText('Q & A', { placeholder: 'body' });
+s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 10.15, y: 4.55, w: 2.45, h: 2.45, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF' }, rectRadius: 0.08 });
+s.addImage({ path: path.join(FIG, 'qr_web.png'), x: 10.27, y: 4.67, w: 2.21, h: 2.21, altText: '量刑預測器網址 QR code', objectName: 'qr-end', hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } });
+s.addText([{ text: '線上量刑預測器　', options: { color: 'FFFFFF' } }, { text: WEB_URL, options: { hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' }, color: HEX.accent1 } }],
+  { x: 0.9, y: 6.45, w: 9.0, h: 0.45, fontSize: 14, isTextBox: true, margin: 0, fontFace: FONT });
 
 const out = path.join(L.OUT, `期末報告簡報_竊盜量刑分析_${VER}.pptx`);
 pres.writeFile({ fileName: out }).then(async () => { await applyTheme(out, THEME); console.log('wrote', out); });
