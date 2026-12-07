@@ -9,3 +9,5 @@ __pycache__/
 .DS_Store
 # 模型權重（可由 src/05_model.py 重新訓練）
 models/*.pt
+models/*.pkl
+models/*.txt

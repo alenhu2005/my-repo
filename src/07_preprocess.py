@@ -94,5 +94,17 @@ P['example'] = {'jid_masked': ','.join(row.jid.split(',')[:3]) + ',***', 'court'
                 'sent_days': float(row.sent_days), 'log_sent': float(row.log_sent), 'log_amount': float(row.log_amount), 'item_cat': row.item_cat,
                 'flags': {c: bool(row[c]) for c in ['recidivist', 'prior_theft', 'settled', 'returned', 'confess', 'flag_simple', 'supermarket']},
                 'case_word': row.case_word}
+# ---- 易科罰金、易服勞役、併科罰金 ----
+def first_seg(m):
+    i = m.find('犯竊盜罪'); seg = m[i:]; j = seg.find('。'); return seg[:j if j > 0 else 200]
+single = parsed[parsed.flag_single & parsed.flag_first_instance & ~parsed.flag_attempt & ~parsed.flag_acquit]
+seg = single.main.fillna('').map(first_seg)
+ek = seg.str.extract(r'如易科罰金，以新臺幣(\S{1,4})元折算')[0].dropna()
+ef = seg.str.extract(r'如易服勞役，以新臺幣(\S{1,4})元折算')[0].dropna()
+norm = lambda s: s.map(lambda v: '1,000 元' if v in ('壹仟', '1千', '一千', '1仟', '1000', '壹千', '1,000') else ('2,000 元' if v in ('貳仟', '2千', '二千', '2000', '2,000') else ('3,000 元' if v in ('參仟', '叁仟', '3千', '三千', '3000', '3,000') else '其他')))
+pr_ = df[df.pen_type == '有期徒刑']
+P['conv'] = {'n_single': int(len(single)), 'yike_n': int(len(ek)), 'yike_rate': norm(ek).value_counts().to_dict(), 'yifu_n': int(len(ef)), 'yifu_rate': norm(ef).value_counts().to_dict(),
+             'joint_fine': int(single.flag_joint_fine.sum()), 'prison_n': int(len(pr_)), 'prison_over6': int((pr_.prison_m > 6).sum()),
+             'detention_n': int((df.pen_type == '拘役').sum()), 'fine_n': int((df.pen_type == '罰金').sum())}
 json.dump(P, open(os.path.join(OUT, 'preprocess.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(json.dumps(P['example'], ensure_ascii=False, indent=1)); print(P['skew'], P['amount_rate_overall'])

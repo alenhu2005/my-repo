@@ -35,6 +35,10 @@ ITEM_CATS = [
     ('工具/零件', r'工具|電鑽|鑽孔機|砂輪|切割機|鋸|扳手|零件|輪胎|機具|發電機|油'),
 ]
 
+ECON_MAP = {**{k: '貧困' for k in ['貧寒', '清寒', '貧困', '貧窮', '拮据', '困頓', '困難', '窘迫', '不佳', '中低收入', '低收入']},
+            '勉持': '勉持', **{k: '小康以上' for k in ['小康', '普通', '尚可', '中等', '良好', '富裕', '寬裕', '穩定']}}
+ECON_PAT = '|'.join(sorted(ECON_MAP, key=len, reverse=True))
+
 AMT = r'(?:新臺幣|新台幣|台幣|臺幣|NT\$)?(?:[（(]下同[)）])?(?:約|約為|共|計|合計)?(%s)\s*元' % NUM_RE
 
 
@@ -82,7 +86,7 @@ def parse_sentence(seg):
 
 
 # 金額抽取 ---------------------------------------------------------------
-VALUE_KW = r'(?:價值|價格|市價|市值|售價|定價|價額|總價|總值|價約|價共|價計|估值|價值合計|價值共計|價值總計|總計價值|共計價值|合計價值)'
+VALUE_KW = r'(?:約值|估值|值約|約價值|價值|價格|市價|市值|售價|定價|價額|總價|總值|價約|價共|價計|估值|價值合計|價值共計|價值總計|總計價值|共計價值|合計價值)'
 TOTAL_KW = r'(?:合計|共計|總計|總價|總值|共值|總額)'
 CASH_KW = r'(?:現金|現款|零錢|硬幣|紙鈔|鈔票|錢幣|新臺幣現金|款項|零用金|營業所得|香油錢|捐款)'
 BAD_CTX = r'(?:罰金|折算|以下|易科|易服|賠償|和解|調解|變賣|典當|售得|賣得|販售|轉賣|代價|價金|報酬|獲利|借款|欠款|保釋|交保|擔保|薪資|月薪|工資|收入|債務|租金|貸款|保證金|罰鍰|稅|領得|提領|盜領|轉帳|匯款|分得|分贓)'
@@ -113,6 +117,13 @@ def extract_amount(t):
         for v in re.findall(r'(%s)元' % NUM_RE, m.group(0)):
             v = cn2num(v)
             if v: items.append(v)
+    for m in re.finditer(r'(?:竊取|竊得|取走|拿取|內含|內有|裝有|放有)[^。；，]{0,18}?(?:新臺幣|新台幣)(?:[（(【]下同[)）】])?(%s)\s*元' % NUM_RE, t):
+        pre = t[max(0, m.start() - 12):m.end()]
+        if re.search(BAD_CTX, pre):
+            continue
+        v = cn2num(m.group(1))
+        if v and 0 < v <= 5e7:
+            items.append(v)
     for m in re.finditer(r'[，、。（(]共(?:計)?(?:新臺幣|新台幣)?(?:[（(]下同[)）])?(%s)元' % NUM_RE, t):
         pre = t[max(0, m.start() - 12):m.end()]
         if re.search(BAD_CTX, pre):
@@ -148,7 +159,9 @@ def parse_doc(court, d):
     crimes = re.findall(r'犯[^，。；、]{0,25}?罪', main)
     rec['n_crimes'] = len(crimes)
     rec['n_theft'] = main.count('犯竊盜罪')
-    rec['flag_single'] = (len(crimes) == 1 and rec['n_theft'] == 1 and '又犯' not in main and '應執行' not in main)
+    rec['n_pen'] = len(re.findall(r'處(?:有期徒刑|拘役|罰金)', main))
+    rec['flag_single'] = (len(crimes) == 1 and rec['n_theft'] == 1 and '又犯' not in main and '應執行' not in main and rec['n_pen'] == 1)
+    rec['flag_joint_fine'] = bool(re.search(r'併科罰金', first_sentence_after(main)))
     rec['flag_aggravated'] = '加重竊盜' in main
     rec['flag_attempt'] = '未遂' in main
     rec['flag_acquit'] = bool(re.search(r'無罪|免訴|不受理|管轄錯誤', main))
@@ -191,6 +204,18 @@ def parse_doc(court, d):
     for cat, pat in ITEM_CATS:          # 依優先順序比對
         if re.search(pat, win):
             rec['item_cat'] = cat; break
+    # ---- 經濟狀況（量刑理由中的「家庭經濟狀況」）與就業 ----
+    rec['econ'] = '未載明'
+    for m in re.finditer(r'經濟', t):
+        w = t[max(0, m.start() - 4):m.end() + 4]
+        if re.search(r'經濟部|訴訟經濟|經濟犯罪|經濟秩序|經濟活動|經濟上', w):
+            continue
+        after = re.match(r'(?:生活)?(?:狀況|情形|狀態|條件)?(?:為|係|屬|尚屬|仍屬|僅|則)?(?:%s)' % ECON_PAT, t[m.end():m.end() + 12])
+        before = re.search(r'(%s)(?:之|的)(?:家庭)?(?:生活)?$' % ECON_PAT, t[max(0, m.start() - 10):m.start()])
+        lv = re.search(ECON_PAT, after.group(0)) if after else (before if before else None)
+        if lv:
+            rec['econ'] = ECON_MAP[lv.group(1) if lv.re.groups else lv.group(0)]; break
+    rec['unemployed'] = bool(re.search(r'無業|待業|失業|目前無工作|現無工作|無固定工作', t))
     # ---- 金額 ----
     amt, how = extract_amount(t)
     rec['amount'] = amt; rec['amount_src'] = how

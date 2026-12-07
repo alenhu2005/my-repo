@@ -23,10 +23,11 @@ step('主文可辨識', df.has_main & (df.n_theft >= 1), '找不到主文段落�
 step('排除加重竊盜', ~df.flag_aggravated, '刑法第321條加重竊盜')
 step('排除無罪/免訴/不受理', ~df.flag_acquit, '主文含部分無罪等')
 step('排除竊盜未遂', ~df.flag_attempt, '未遂犯得減輕其刑，量刑基準不同')
-step('單一被告單一罪', df.flag_single, '排除數罪併罰（又犯、應執行）與多名被告')
+step('單一被告單一罪', df.flag_single, '排除數罪併罰（又犯、應執行、主文有兩個以上刑度）與多名被告')
 step('適用新法：判決日', df.date >= AMEND, '判決日早於108/05/31者')
 step('適用新法：未依舊法', ~df.flag_old_law, '新舊法比較後適用修正前第320條者')
 step('刑度可解析', df.pen_type.isin(['有期徒刑', '拘役', '罰金']), '免刑或格式異常')
+step('排除併科罰金', ~df.flag_joint_fine, '有期徒刑併科罰金（§320 I 無併科規定，屬特殊案例）')
 step('金額可抽取', df.amount.notna() & (df.amount > 0), '判決未記載竊得財物價值')
 
 # 統一刑度：以「日」為單位

@@ -7,6 +7,8 @@ python3 03_clean.py
 python3 04_analysis.py
 python3 04b_extra.py
 python3 05_model.py
+python3 05b_model_figs.py
+python3 05c_export_web.py
 python3 06_diagrams.py
 python3 07_preprocess.py
 python3 09_validate_system.py

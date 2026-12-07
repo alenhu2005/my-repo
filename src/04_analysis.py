@@ -24,8 +24,9 @@ S['amount_q'] = df.amount.quantile([.1, .25, .5, .75, .9]).round(0).to_dict()
 S['sent_median'] = float(df.sent_days.median())
 S['sent_by_type_median'] = df.groupby('pen_type').sent_days.median().to_dict()
 S['flags_mean'] = df[['recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled', 'returned', 'confess',
-                      'joint', 'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple', 'probation']].mean().round(4).to_dict()
+                      'joint', 'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple', 'unemployed', 'probation']].mean().round(4).to_dict()
 S['amount_src'] = df.amount_src.value_counts().to_dict()
+S['econ_share'] = df.econ.value_counts(normalize=True).round(4).to_dict()
 courts = (df.groupby(['court', 'court_name', 'region']).size().rename('n').reset_index())
 S['n_by_court'] = dict(zip(courts.court_name, courts.n.astype(int)))
 
@@ -105,8 +106,8 @@ S['n_by_amount_bin'] = g.size().to_dict()
 r, p = stats.spearmanr(df.amount, df.sent_days); S['spearman_amount_sent'] = [float(r), float(p)]
 
 # ---------- 迴歸：控制案件特徵後的法院固定效果與年度效果 ----------
-ctrl = 'log_amount + I(log_amount**2) + recidivist + recid_enhanced + prior_theft + clean_record + settled + returned + confess + joint + foreigner + disability + elderly + supermarket + vehicle + cash + flag_simple + C(amount_src)'
-for c in ['recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled', 'returned', 'confess', 'joint', 'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple']:
+ctrl = 'log_amount + I(log_amount**2) + recidivist + recid_enhanced + prior_theft + clean_record + settled + returned + confess + joint + foreigner + disability + elderly + supermarket + vehicle + cash + flag_simple + unemployed + C(econ, Treatment("未載明")) + C(amount_src)'
+for c in ['recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled', 'returned', 'confess', 'joint', 'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple', 'unemployed']:
     df[c] = df[c].astype(int)
 ref_court = 'TPD'
 m0 = smf.ols(f'log_sent ~ {ctrl} + C(year)', data=df).fit(cov_type='HC1')
@@ -116,7 +117,7 @@ an = sm.stats.anova_lm(m0n, m1n)
 S['ols_r2_nocourt'] = float(m0.rsquared); S['ols_r2_court'] = float(m1.rsquared)
 S['anova_court_F'] = float(an.F.iloc[1]); S['anova_court_p'] = float(an['Pr(>F)'].iloc[1])
 coef = m1.params; se = m1.bse; pv = m1.pvalues
-key = ['log_amount', 'I(log_amount ** 2)', 'recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled', 'returned', 'confess', 'joint', 'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple']
+key = ['log_amount', 'I(log_amount ** 2)', 'recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled', 'returned', 'confess', 'joint', 'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple', 'unemployed']
 S['ols_coef'] = {k: [float(coef[k]), float(se[k]), float(pv[k])] for k in key if k in coef}
 # 金額彈性：金額加倍時刑度變化 %（於中位數處）
 la = np.log10(df.amount.median())

@@ -8,18 +8,36 @@
 
 👉 **https://alenhu2005.github.io/my-repo/**
 
-輸入竊取金額（滑桿）、審理法院、判決年度與 15 項量刑情狀，即時比較 NumPy 線性迴歸與 PyTorch ANN 的預測刑度、刑種機率，
-並顯示「同樣案件換一個法院」與「金額變化」的預測曲線。模型權重匯出為 `docs/model.json`，預測完全在瀏覽器內計算。
+輸入竊取金額（滑桿）、竊取標的、審理法院、經濟狀況與 16 項量刑情狀，即時比較 9 種模型（線性迴歸、交互作用迴歸、k-NN、隨機森林、HistGB、LightGBM、ANN、ANN 集成、綜合集成）的預測刑度、95% 預測區間與刑種機率，
+並顯示「同樣案件換一個法院」與「金額變化」的預測曲線。模型參數匯出為 `docs/*.json`，預測完全在瀏覽器內計算。
 
 ## 主要結果
 
 | 項目 | 結果 |
 |---|---|
+| 資料 | 原始判決 118,543 筆 → 分析樣本 36,300 筆 |
 | 金額與刑度 | 控制其他因素後，金額加倍，刑度約增加 23% |
-| 法院差異 | 控制 15 項情狀後，法院效果顯著（F = 81.8，p < 0.001）；新北地院約 −32%、南投地院約 +38% |
-| 法官差異 | 殘差 R²：只用法院 0.054 → 改用法官 0.203 |
-| ANN vs 線性迴歸 | 測試集 MAE 15.8 日 vs 16.4 日，差異顯著（95% CI 0.46–0.80 日） |
-| 外部驗證 | 與司法院事實型量刑資訊系統同條件查詢，刑種比例差距 ≤1 個百分點 |
+| 法院差異 | 控制案件特徵後，法院效果顯著（F = 84.0，p < 0.001） |
+| 法官差異 | 殘差 R²：只用法院 0.053 → 改用法官 0.203 |
+| 經濟狀況 | 控制前科、累犯等因素後，貧困／勉持比小康以上僅高 0.7%／3.8% |
+| 準確率上限 | 額外知道承辦法官，LightGBM 刑種準確率由 66.0% 升至 69.4% |
+
+### 測試集模型比較（不使用判決年度）
+
+| 模型 | MAE（日） | 刑種準確率 |
+|---|---|---|
+| M0 平均數 baseline | 22.79 | 56.8% |
+| M1 線性迴歸（不含法院） | 16.52 | 63.9% |
+| M2 線性迴歸（含法院） | 16.32 | 65.6% |
+| M3 交互作用迴歸 | 16.10 | 66.1% |
+| M4 k 近鄰（k-NN） | 17.68 | 59.9% |
+| M5 隨機森林 | 16.22 | 65.4% |
+| M6 梯度提升樹（HistGB） | 16.03 | 65.3% |
+| M7 LightGBM（調參） | 15.88 | 66.0% |
+| M8 ANN（調參） | 16.10 | 65.8% |
+| M9 ANN 集成（5 個模型） | 16.02 | 65.8% |
+| M10 ANN＋文字 | 16.50 | 67.4% |
+| M11 綜合集成 | 15.91 | 66.2% |
 
 ## 檔案結構
 
@@ -32,7 +50,9 @@ src/
   03_clean.py           排除條件與清洗漏斗、刑度換算
   04_analysis.py        描述統計、法院固定效果、趨勢
   04b_extra.py          同金額比較、速查表、情狀效果、法官排行（經驗貝氏收縮）
-  05_model.py           NumPy 線性迴歸、梯度提升樹、PyTorch ANN、超參數搜尋、迴歸 vs ANN
+  05_model.py           12 個模型的訓練與調參（NumPy、scikit-learn、LightGBM、PyTorch）
+  05b_model_figs.py     模型比較、迴歸 vs ANN、法院反事實、置換重要度、法官上限實驗
+  05c_export_web.py     匯出網頁版模型
   06_diagrams.py        流程圖與 ANN 架構圖
   07_preprocess.py      前處理說明圖表
   08_manual_sample.py   人工抽查抽樣
@@ -47,7 +67,7 @@ run_all.sh              一鍵重跑：清洗 → 分析 → 模型 → 報告
 ## 重現方式
 
 ```bash
-pip install numpy pandas pyarrow scipy statsmodels scikit-learn matplotlib requests
+pip install numpy pandas pyarrow scipy statsmodels scikit-learn lightgbm matplotlib requests segno
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 python3 src/01_scrape.py        # 下載判決（約 2–3 小時，需能連線至 judgment.judicial.gov.tw）
 cd report && npm install pptxgenjs image-size@1 docx && cd ..

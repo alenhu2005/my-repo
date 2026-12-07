@@ -22,11 +22,11 @@ ROOT = os.path.join(os.path.dirname(__file__), '..')
 OUT = os.path.join(ROOT, 'output')
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet'))
 BIN = ['recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled', 'returned', 'confess', 'joint',
-       'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple']
+       'foreigner', 'disability', 'elderly', 'supermarket', 'vehicle', 'cash', 'flag_simple', 'unemployed']
 for c in BIN: df[c] = df[c].astype(int)
 df['name'] = df.court_name + '地院'
 E = {}
-CTRL = ' + '.join(['log_amount', 'I(log_amount**2)'] + BIN) + ' + C(amount_src) + C(year)'
+CTRL = ' + '.join(['log_amount', 'I(log_amount**2)'] + BIN) + ' + C(econ, Treatment("未載明")) + C(amount_src) + C(year)'
 fe = pd.read_csv(os.path.join(OUT, 'court_effects.csv'), index_col=0)
 big = df.court.value_counts()
 big = big[big >= 100].index  # 樣本至少 100 筆的法院才做細部比較
@@ -69,7 +69,7 @@ ax.set_xlabel('竊取金額區間（括號內為該區間各院差異之 Kruskal
 save(fig, 'fig14_same_amount_heatmap.png')
 
 # 交互作用模型：每個法院有自己的截距與「金額斜率」
-ctrl_no_amt = ' + '.join(BIN) + ' + C(amount_src) + C(year)'
+ctrl_no_amt = ' + '.join(BIN) + ' + C(econ, Treatment("未載明")) + C(amount_src) + C(year)'
 sub = df[df.court.isin(big)].copy()
 mi = smf.ols(f'log_sent ~ 0 + C(court) + C(court):log_amount + I(log_amount**2) + {ctrl_no_amt}', data=sub).fit(cov_type='HC1')
 # 典型案件：二元變數取樣本平均（=「平均案件」）、金額來源=items、年度=2024
@@ -78,7 +78,7 @@ amts = [1000, 10000, 50000]
 rows = []
 for c in big:
     for a in amts:
-        d = pd.DataFrame([{**prof, 'court': c, 'log_amount': np.log10(a), 'amount_src': 'items', 'year': 2024}])
+        d = pd.DataFrame([{**prof, 'court': c, 'log_amount': np.log10(a), 'amount_src': 'items', 'econ': '未載明', 'year': 2024}])
         pr = mi.get_prediction(d).summary_frame(alpha=0.05)
         rows.append({'court': c, 'amount': a, 'pred': float(np.expm1(pr['mean'].iloc[0])), 'lo': float(np.expm1(pr['mean_ci_lower'].iloc[0])), 'hi': float(np.expm1(pr['mean_ci_upper'].iloc[0]))})
 fx = pd.DataFrame(rows)
@@ -149,7 +149,7 @@ m = smf.ols(f'log_sent ~ {CTRL} + C(court)', data=df).fit(cov_type='HC1')
 LAB = {'recidivist': '累犯（判決提及）', 'recid_enhanced': '依累犯加重其刑', 'prior_theft': '有竊盜前科', 'clean_record': '素行良好/無前科',
        'settled': '已和解/賠償', 'returned': '贓物已發還', 'confess': '坦承犯行', 'joint': '共同犯罪', 'foreigner': '外國籍被告',
        'disability': '身心障礙/精神狀況', 'elderly': '高齡被告', 'supermarket': '在商店/超商行竊', 'vehicle': '涉及交通工具',
-       'cash': '竊取現金/錢包', 'flag_simple': '簡易判決程序'}
+       'cash': '竊取現金/錢包', 'flag_simple': '簡易判決程序', 'unemployed': '無業'}
 eff = pd.DataFrame({'b': m.params[BIN], 'se': m.bse[BIN], 'p': m.pvalues[BIN]})
 eff['pct'] = np.expm1(eff.b) * 100; eff['lo'] = np.expm1(eff.b - 1.96 * eff.se) * 100; eff['hi'] = np.expm1(eff.b + 1.96 * eff.se) * 100
 eff['label'] = eff.index.map(LAB); eff = eff.sort_values('pct')
@@ -349,3 +349,64 @@ for mode in ['anon', 'named']:
     save(fig, f'fig30_judge_rank_{mode}.png')
 json.dump(E, open(os.path.join(OUT, 'stats_extra.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
 print('judge_rank', E['judge_rank'])
+
+# ======================= K. 經濟狀況：偷同樣金額，刑度有差嗎？ =======================
+import statsmodels.api as sm
+EO = ['貧困', '勉持', '小康以上', '未載明']
+EC = dict(zip(EO, [SERIES[1], SERIES[3], SERIES[0], GRAY]))
+kb = [0, 300, 1000, 3000, 10000, np.inf]; kl = ['300元以下', '300–1千', '1千–3千', '3千–1萬', '1萬以上']
+df['kbin'] = pd.cut(df.amount, kb, labels=kl, right=False)
+et = df.groupby(['kbin', 'econ'], observed=True).agg(n=('jid', 'size'), mean=('sent_days', 'mean'), median=('sent_days', 'median'),
+                                                     prison=('pen_class', lambda s: (s == 2).mean()), fine=('pen_class', lambda s: (s == 0).mean())).reset_index()
+et.to_csv(os.path.join(OUT, 'econ_same_amount.csv'), index=False, encoding='utf-8-sig')
+# 控制其他因素後的經濟效果（以「小康以上」為基準）
+CTRL_E = ' + '.join(['log_amount', 'I(log_amount**2)'] + BIN) + ' + C(amount_src) + C(year) + C(court)'
+me = smf.ols(f'log_sent ~ {CTRL_E} + C(econ, Treatment("小康以上"))', data=df).fit(cov_type='HC1')
+eff_e = {}
+for lv in ['貧困', '勉持', '未載明']:
+    k = f'C(econ, Treatment("小康以上"))[T.{lv}]'
+    b, s_ = me.params[k], me.bse[k]
+    eff_e[lv] = {'pct': float(np.expm1(b) * 100), 'lo': float(np.expm1(b - 1.96 * s_) * 100), 'hi': float(np.expm1(b + 1.96 * s_) * 100), 'p': float(me.pvalues[k])}
+eff_e['小康以上'] = {'pct': 0.0, 'lo': 0.0, 'hi': 0.0, 'p': 1.0}
+# 經濟 × 金額 交互作用：各經濟等級的金額斜率是否不同
+m_a = smf.ols(f'log_sent ~ {CTRL_E} + C(econ)', data=df).fit()
+m_b = smf.ols(f'log_sent ~ {CTRL_E} + C(econ) + C(econ):log_amount', data=df).fit()
+an_e = sm.stats.anova_lm(m_a, m_b)
+slopes = {lv: float(m_b.params.get(f'C(econ)[T.{lv}]:log_amount', 0.0)) for lv in EO}
+# 同金額下，各經濟等級的模型預測（平均案件、一般法院）
+prof_e = {c: float(df[c].mean()) for c in BIN}
+pred_e = {}
+for lv in EO:
+    pred_e[lv] = {}
+    for a in [100, 1000, 10000]:
+        d = pd.DataFrame([{**prof_e, 'log_amount': np.log10(a), 'amount_src': 'items', 'year': 2024, 'court': 'KSD', 'econ': lv}])
+        pred_e[lv][a] = float(np.expm1(m_b.predict(d).iloc[0]))
+# 樣本描述：各經濟等級的被告特徵
+desc_e = df.groupby('econ').agg(n=('jid', 'size'), amount=('amount', 'median'), recid=('recidivist', 'mean'), prior=('prior_theft', 'mean'),
+                                unemp=('unemployed', 'mean'), settled=('settled', 'mean'), days=('sent_days', 'mean')).reindex(EO)
+E['econ'] = {'share': df.econ.value_counts(normalize=True).reindex(EO).round(4).to_dict(), 'effects': eff_e,
+             'interaction_F': float(an_e.F.iloc[1]), 'interaction_p': float(an_e['Pr(>F)'].iloc[1]), 'pred': pred_e,
+             'desc': desc_e.round(4).to_dict('index'), 'unemployed_effect': E['factor_effects'].get('unemployed'),
+             'table': et.astype({'kbin': str}).round(4).to_dict('records')}
+fig, axes = plt.subplots(1, 2, figsize=(14, 5.2), gridspec_kw={'width_ratios': [1.6, 1]})
+ax = axes[0]; w = 0.2; x = np.arange(len(kl))
+for k, lv in enumerate(EO):
+    s = et[et.econ == lv].set_index('kbin').reindex(kl)
+    ax.bar(x + (k - 1.5) * w, s['mean'], width=w * 0.92, color=EC[lv], label=lv)
+    for xi, v, n in zip(x, s['mean'], s.n):
+        if not np.isnan(v): ax.text(xi + (k - 1.5) * w, v + 0.6, f'{v:.0f}', ha='center', fontsize=7.5)
+ax.set_xticks(x); ax.set_xticklabels(kl); ax.set_ylabel('平均刑度（日）'); ax.set_xlabel('竊取金額')
+ax.legend(title='判決記載的經濟狀況', ncol=4, loc='upper left', fontsize=9); ax.grid(axis='x', visible=False)
+ax.set_title('偷同樣金額：不同經濟狀況被告的平均刑度（未調整）', fontsize=11.5)
+ax = axes[1]; ax.axvline(0, color=GRAY, lw=1)
+for k, lv in enumerate(['貧困', '勉持', '小康以上', '未載明']):
+    e = eff_e[lv]; c = EC[lv]
+    ax.plot([e['lo'], e['hi']], [k, k], color=c, lw=2.2, solid_capstyle='round'); ax.plot(e['pct'], k, 'o', color=c, ms=9, mec='white', mew=1.5)
+    ax.text(max(e['hi'], e['pct']) + 1, k, '基準' if lv == '小康以上' else f"{e['pct']:+.1f}%" + ('' if e['p'] < .05 else '（不顯著）'), va='center', fontsize=9.5)
+ax.set_yticks(range(4)); ax.set_yticklabels(['貧困', '勉持', '小康以上', '未載明']); ax.invert_yaxis(); ax.grid(axis='y', visible=False)
+lim = max(abs(min(v['lo'] for v in eff_e.values())), abs(max(v['hi'] for v in eff_e.values()))) + 8
+ax.set_xlim(-lim, lim); ax.set_xlabel('相對「小康以上」的刑度差異（%，95% CI）')
+ax.set_title('控制金額、前科、累犯、和解、法院等因素後', fontsize=11.5)
+save(fig, 'fig31_econ.png')
+json.dump(E, open(os.path.join(OUT, 'stats_extra.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
+print('econ', {k: round(v['pct'], 1) for k, v in eff_e.items()}, 'interaction p', E['econ']['interaction_p'])

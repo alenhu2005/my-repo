@@ -242,15 +242,16 @@ s = content('預測任務與模型');
 card(s, MX, 1.4, 5.9, 1.7, '迴歸：預測刑度', 'y = log(1 + 刑度日數)；評估時轉回「日」計算 MAE', 1);
 card(s, MX, 3.3, 5.9, 1.7, '分類：預測刑種', '罰金／拘役／有期徒刑（3 類）；準確率、macro-F1', 2);
 s.addText('多任務學習：兩個任務共用隱藏層，一次訓練', { x: MX, y: 5.25, w: 5.9, h: 0.5, fontSize: 14, color: HEX.accent2, bold: true, isTextBox: true, margin: 0, fontFace: FONT });
-table(s, ['模型', '說明'], [['M0', '平均數 baseline'], ['M1 / M2', 'NumPy 正規方程式線性迴歸（M2 +法院）'], ['M3', '梯度提升樹（scikit-learn）'], ['M4', 'ANN，只用案件特徵'], ['M5', 'ANN + 法院 Embedding'], ['M6', 'ANN + 法院 Embedding + 犯罪事實文字']], 6.9, 1.4, 5.8, [1.3, 4.5], 13);
+table(s, ['模型', '說明'], [['M0', '平均數 baseline'], ['M1 / M2', '線性迴歸（NumPy 手刻，M2 含法院）'], ['M3', '交互作用迴歸（NumPy＋Ridge）'], ['M4', 'k 近鄰（k-NN）'], ['M5 / M6', '隨機森林、HistGB 梯度提升樹'], ['M7', 'LightGBM（隨機搜尋調參）'], ['M8 / M9', 'ANN（調參）、ANN 集成（5 個種子）'], ['M10', 'ANN＋犯罪事實文字'], ['M11', '綜合集成（驗證集最佳 3 模型平均）']], 6.9, 1.4, 5.8, [1.3, 4.5], 12.5);
+s.addText('不使用判決年度：預測的是未來案件', { x: MX, y: 5.8, w: 5.9, h: 0.4, fontSize: 13, color: HEX.accent4, bold: true, isTextBox: true, margin: 0, fontFace: FONT });
 
 s = content('ANN 架構（PyTorch）');
 img(s, 'fig00_ann_arch.png', MX, 1.3, W - 2 * MX, 4.6, 'ANN 架構圖');
-bullets(s, ['**Embedding**：讓量刑風格相近的法院在向量空間靠近', '**BatchNorm + Dropout**：穩定訓練、減少過度擬合', '**Loss** = MSE + 0.5 × CrossEntropy；AdamW；Early stopping（patience 8）'], MX, 5.95, 12, 1.0, 13);
+bullets(s, ['**Embedding**：讓量刑風格相近的法院在向量空間靠近', '**BatchNorm + Dropout**：穩定訓練、減少過度擬合', `**Loss** = MSE + ${D.bestHP.lam} × CrossEntropy；AdamW；Early stopping（patience 10）；5 個種子集成`], MX, 5.95, 12, 1.0, 13);
 
 s = content('超參數搜尋與訓練過程');
-table(s, ['#', '隱藏層', 'Dropout', '學習率', 'Emb 維度', '驗證 loss'], M.hp_top.slice(0, 6).map((r, i) => [i + 1, r.hidden, r.dropout, r.lr, r.d_court, n3(r.val_loss)]), MX, 1.5, 6.2, [0.5, 1.5, 1, 1, 1.1, 1.1], 12);
-bullets(s, [`網格搜尋 ${M.n_hp} 組：層數 × Dropout × 學習率 × Embedding 維度`, '只用驗證集選模，**測試集完全不參與**', `最佳：${D.bestHP.hidden.join('-')} / Dropout ${D.bestHP.p} / lr ${D.bestHP.lr} / d=${D.bestHP.d_court}`], MX, 4.25, 6.2, 2.5, 13);
+table(s, ['#', '隱藏層', 'Dropout', '學習率', 'WD', 'Emb', 'Batch', '驗證 MAE'], M.hp_top.slice(0, 6).map((r, i) => [i + 1, r.hidden, r.dropout, r.lr, r.wd, r.d_court, r.batch, n2(r.val_MAE_days)]), MX, 1.5, 6.3, [0.4, 1.2, 0.8, 0.8, 0.8, 0.6, 0.7, 1], 11.5);
+bullets(s, [`ANN 隨機搜尋 ${M.n_hp} 組：層數、寬度、Dropout、學習率、weight decay、Embedding、batch、λ`, `LightGBM 隨機搜尋 16 組；k-NN、隨機森林、Ridge 也都調參`, '只用驗證集選模，**測試集完全不參與**', `最佳 ANN：${D.bestHP.hidden.join('-')}／Dropout ${D.bestHP.dropout}／lr ${D.bestHP.lr}／Emb ${D.bestHP.d_court}`], MX, 4.2, 6.3, 2.7, 12.5);
 img(s, 'fig10_training_curves.png', 7.1, 1.5, 5.6, 4.6, '訓練曲線');
 
 // ===== 預測結果 =====
@@ -264,18 +265,28 @@ bullets(s, [`拘役 ${pct(share['拘役'], 0)}、罰金 ${pct(share['罰金'], 0
 s = content('測試集模型比較');
 const keys = Object.keys(R);
 s.addChart(pres.charts.BAR, [{ name: 'MAE（日）', labels: keys.map(k => k.split(' ')[0]), values: keys.map(k => Number(R[k].MAE_days)) }], {
-  x: MX, y: 1.35, w: 6.1, h: 4.4, barDir: 'col', chartColors: keys.map(k => k.startsWith('M0') ? '9CA3AF' : k.match(/^M[12]/) ? HEX.accent2 : k.startsWith('M3') ? HEX.accent5 : HEX.accent1),
-  showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0.0', dataLabelFontSize: 11, valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
-  catAxisLabelFontSize: 12, catAxisLabelColor: HEX.dk1, catAxisLabelFontFace: '+mn-lt', dataLabelFontFace: '+mn-lt', showLegend: false, showTitle: true, title: '刑度 MAE（日，越低越好）', titleFontSize: 13, titleColor: HEX.dk2, titleFontFace: '+mn-lt' });
+  x: MX, y: 1.35, w: 6.1, h: 4.4, barDir: 'col', chartColors: keys.map(k => k.startsWith('M0') ? '9CA3AF' : /^M[123] /.test(k) ? HEX.accent2 : /^M[4567] /.test(k) ? HEX.accent5 : k.startsWith('M11') ? HEX.accent6 : HEX.accent1),
+  showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0.0', dataLabelFontSize: 9, valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
+  catAxisLabelFontSize: 10, catAxisLabelColor: HEX.dk1, catAxisLabelFontFace: '+mn-lt', dataLabelFontFace: '+mn-lt', showLegend: false, showTitle: true, valAxisMinVal: 0, title: '刑度 MAE（日，越低越好）', titleFontSize: 13, titleColor: HEX.dk2, titleFontFace: '+mn-lt' });
 s.addChart(pres.charts.BAR, [{ name: '準確率', labels: keys.map(k => k.split(' ')[0]), values: keys.map(k => Number(R[k].ACC) * 100) }], {
-  x: 6.8, y: 1.35, w: 5.9, h: 4.4, barDir: 'col', chartColors: keys.map(k => k.startsWith('M0') ? '9CA3AF' : k.match(/^M[12]/) ? HEX.accent2 : k.startsWith('M3') ? HEX.accent5 : HEX.accent1),
-  showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0.0"%"', dataLabelFontSize: 11, valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
-  catAxisLabelFontSize: 12, catAxisLabelColor: HEX.dk1, catAxisLabelFontFace: '+mn-lt', dataLabelFontFace: '+mn-lt', showLegend: false, showTitle: true, title: '刑種分類準確率（%，越高越好）', titleFontSize: 13, titleColor: HEX.dk2, titleFontFace: '+mn-lt', valAxisMinVal: 0 });
-s.addText('灰＝baseline　藍＝NumPy 線性迴歸　綠＝梯度提升樹　金＝PyTorch ANN', { x: MX, y: 5.9, w: 12, h: 0.4, fontSize: 12, color: HEX.accent3, isTextBox: true, margin: 0, fontFace: FONT });
-const bestM = keys.filter(k => !k.startsWith('M0')).sort((a, b) => R[a].MAE_days - R[b].MAE_days)[0];
-s.addText(`所有模型都遠優於 baseline（MAE ${n1(R['M0 平均數 baseline'].MAE_days)} 日）；MAE 最低：${bestM}（${n2(R[bestM].MAE_days)} 日）`, { x: MX, y: 6.3, w: 12, h: 0.45, fontSize: 14, bold: true, color: HEX.dk2, isTextBox: true, margin: 0, fontFace: FONT });
+  x: 6.8, y: 1.35, w: 5.9, h: 4.4, barDir: 'col', chartColors: keys.map(k => k.startsWith('M0') ? '9CA3AF' : /^M[123] /.test(k) ? HEX.accent2 : /^M[4567] /.test(k) ? HEX.accent5 : k.startsWith('M11') ? HEX.accent6 : HEX.accent1),
+  showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0.0"%"', dataLabelFontSize: 9, valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
+  catAxisLabelFontSize: 10, catAxisLabelColor: HEX.dk1, catAxisLabelFontFace: '+mn-lt', dataLabelFontFace: '+mn-lt', showLegend: false, showTitle: true, title: '刑種分類準確率（%，越高越好）', titleFontSize: 13, titleColor: HEX.dk2, titleFontFace: '+mn-lt', valAxisMinVal: 50 });
+s.addText('灰＝baseline　藍＝線性模型（M1–M3）　綠＝k-NN／樹模型（M4–M7）　金＝PyTorch ANN（M8–M10）　紫＝綜合集成（M11）', { x: MX, y: 5.9, w: 12, h: 0.4, fontSize: 12, color: HEX.accent3, isTextBox: true, margin: 0, fontFace: FONT });
+const bestM = keys.filter(k => !k.startsWith('M0')).sort((a, b) => R[a].MAE_days - R[b].MAE_days)[0], bestA = keys.filter(k => !k.startsWith('M0')).sort((a, b) => R[b].ACC - R[a].ACC)[0];
+s.addText(`MAE 最低：${bestM}（${n2(R[bestM].MAE_days)} 日）　刑種最準：${bestA}（${pct(R[bestA].ACC)}）`, { x: MX, y: 6.3, w: 12.1, h: 0.45, fontSize: 14, bold: true, color: HEX.dk2, isTextBox: true, margin: 0, fontFace: FONT });
 
-s = content('ANN 在測試集上的預測');
+s = content('為什麼準確率只有六成多？');
+const JC = M.judge_ceiling;
+stat(s, MX, 1.45, 3.8, pct(R[bestA].ACC, 1), `目前最佳刑種準確率（${bestA.replace(/^M\d+ /, '')}）`, HEX.accent2);
+stat(s, MX, 3.1, 3.8, pct(JC.ACC, 1), '若額外知道承辦法官（LightGBM）', HEX.accent4);
+stat(s, MX, 4.75, 3.8, `${n1(JC.MAE_days)} 日`, `知道法官後的 MAE（原 ${n1(JC.base_MAE)} 日）`, HEX.accent1);
+bullets(s, ['**換模型只能提升 1～2 個百分點**：線性、樹模型、ANN、集成都落在 65～67%', '**瓶頸在資料**：前科次數、實際經濟狀況、被害人意見等，判決多以「審酌一切情狀」帶過',
+  '**刑種界線模糊**：拘役 50 日與徒刑 2 月實際差異不大（都可易科罰金）', `**法官風格**：光是知道承辦法官，準確率就提升 ${n1((JC.ACC - JC.base_ACC) * 100)} 個百分點`,
+  '改進方向：取得更多量刑資訊（前科細節）、用語言模型讀懂量刑理由'], 4.8, 1.5, 7.9, 5.3, 15);
+note(s, '老師可能會問為什麼準確率不高：重點是瓶頸在資料不在模型，用「知道法官」的上限實驗佐證。');
+
+s = content('ANN 集成在測試集上的預測');
 img(s, 'fig23_test_error.png', MX, 1.35, 8.4, 3.6, '測試集誤差');
 stat(s, 9.3, 1.4, 3.4, pct(ts.within15, 0), '預測誤差在 ±15 日內');
 stat(s, 9.3, 3.0, 3.4, pct(annR.ACC, 0), '刑種分類準確率', HEX.accent2);
@@ -287,11 +298,11 @@ img(s, 'fig24_lin_vs_ann.png', MX, 1.3, 7.3, 5.6, '線性迴歸與 ANN');
 table(s, ['', '線性迴歸', 'ANN'], [['MAE（日）', n2(C2.mae_lin), n2(C2.mae_ann)], ['刑種準確率', pct(C2.acc_lin), pct(C2.acc_ann)], ['參數量', n0(C2.params_lin), n0(C2.params_ann)], ['可解釋性', '高', '低']], 8.2, 1.4, 4.5, [1.6, 1.45, 1.45], 13);
 bullets(s, [`MAE 差 ${n2(C2.mae_diff)} 日（95% CI ${n2(C2.mae_diff_ci[0])}～${n2(C2.mae_diff_ci[1])}）→ ${ciExcl0 ? '差異顯著' : '差異不顯著'}`, `兩者預測相關 r = ${n3(C2.r_pred)}，學到的規律幾乎一致`, '分歧集中在累犯、徒刑等較重案件', 'ANN 優勢：非線性、可吃文字；線性優勢：係數可解釋'], 8.2, 3.35, 4.5, 3.4, 13);
 
-s = content('時間外推與特徵重要度');
+s = content('時間外推與置換特徵重要度');
 const tsr = M.time_split;
 stat(s, MX, 1.5, 3.6, `${n1(tsr.MAE_days)} 日`, '2019–2025 訓練 → 預測 2026 年的 MAE');
 stat(s, MX, 3.15, 3.6, pct(tsr.ACC, 0), '2026 年刑種準確率', HEX.accent2);
-bullets(s, ['量刑規律在年度之間大致穩定，模型可推廣到新年度'], MX, 4.85, 3.6, 1.5, 13);
+bullets(s, ['量刑規律在年度之間大致穩定', '**重要度**：金額 ≫ 前科、和解、法院、累犯', '**經濟狀況、無業**幾乎無影響', 'ANN 與 LightGBM 排序一致'], MX, 4.85, 3.6, 2.0, 12.5);
 img(s, 'fig13_feature_importance.png', 4.6, 1.35, 8.1, 5.5, '特徵重要度');
 
 // ===== 各法院對比 =====
@@ -353,22 +364,29 @@ img(s, 'fig17_factor_effects.png', MX, 1.3, 7.4, 5.6, '情狀因素');
 const fxs = Object.values(E.factor_effects).sort((a, b) => b.pct - a.pct);
 bullets(s, [...fxs.slice(0, 3).map(f => `**${f.label}**：${sgn(f.pct)}%`), ...fxs.slice(-2).map(f => `**${f.label}**：${sgn(f.pct)}%`), '方向符合刑法第 57 條：素行、犯後態度、所生損害'], 8.3, 1.5, 4.4, 5, 13);
 
-s = content('線上量刑預測器：輸入條件，比較兩個模型');
+s = content('經濟狀況：偷同樣金額，刑度有差嗎？');
+img(s, 'fig31_econ.png', MX, 1.35, 8.7, 3.25, '經濟狀況與刑度');
+const EE = E.econ.effects, ED = E.econ.desc;
+table(s, ['經濟狀況', '平均刑度', '累犯比例', '調整後差異'], ['貧困', '勉持', '小康以上'].map(k => [k, n1(ED[k].days) + ' 日', pct(ED[k].recid, 0), k === '小康以上' ? '基準' : `${sgn(EE[k].pct, 1)}%`]), MX, 4.8, 6.2, [1.4, 1.6, 1.6, 1.6], 13);
+bullets(s, ['**未調整**：小康以上的被告平均刑度最低', '**控制前科、累犯等因素後**：差異幾乎消失', `經濟 × 金額交互作用 ${pfmt(E.econ.interaction_p)}`, '表面差距來自「經濟較差者前科較多」，不是法官依經濟狀況調整'], 7.1, 4.75, 5.6, 2.2, 13);
+note(s, '經濟狀況是使用者要求加入的分析：結論是控制其他因素後幾乎沒有影響，置換重要度也一致。');
+
+s = content('線上量刑預測器：9 種模型即時比較');
 img(s, 'web_screenshot.png', MX, 1.3, 7.4, 5.55, '量刑預測器網頁截圖');
 s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.35, y: 1.3, w: 4.35, h: 5.55, fill: { color: HEX.lt2 }, line: { color: 'DDE2EA', width: 0.75 }, rectRadius: 0.08 });
 s.addImage({ path: path.join(FIG, 'qr_web.png'), x: 9.33, y: 1.5, w: 2.4, h: 2.4, altText: '量刑預測器網址 QR code', objectName: 'qr-web', hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } });
 s.addText('手機掃描，立即試用', { x: 8.5, y: 3.95, w: 4.05, h: 0.35, fontSize: 13, color: HEX.accent3, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
 s.addText([{ text: WEB_URL, options: { hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } } }], { x: 8.5, y: 4.3, w: 4.05, h: 0.4, fontSize: 14, bold: true, color: HEX.accent2, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
-bullets(s, ['金額滑桿、法院、年度、15 項情狀', '線性迴歸 vs ANN 即時對照', '同案件換 19 所法院的預測', '模型權重在瀏覽器內計算'], 8.6, 4.85, 3.95, 1.9, 13);
+bullets(s, ['金額滑桿、標的、法院、經濟、16 項情狀', '9 種模型＋95% 預測區間', '同案件換 19 所法院的預測', '全部在瀏覽器內計算'], 8.6, 4.85, 3.95, 1.9, 13);
 note(s, '現場可以請台下掃 QR code，或直接示範：把金額從 1 千拉到 1 萬、勾選累犯、切換法院，看兩個模型的預測怎麼變。');
 
 // ===== 結論 =====
 section('結論', '');
 s = content('結論');
-card(s, MX, 1.35, 5.95, 2.5, '1. 金額與刑度', `金額加倍刑度約 +${n0(S.amount_double_effect_pct)}%；累犯影響最大，和解、發還可減輕`, null, 16);
+card(s, MX, 1.35, 5.95, 2.5, '1. 金額與刑度', `金額加倍刑度約 +${n0(S.amount_double_effect_pct)}%；前科、累犯加重最多，和解可減輕；經濟狀況控制其他因素後幾乎無影響`, null, 16);
 card(s, 6.75, 1.35, 5.95, 2.5, '2. 趨勢', `判決量逐年增加；控制案件特徵後刑度略為趨輕（2025 年約 ${sgn(S.year_table['2025'].adj_pct)}%）；${S.court_year_stability.n_stable}/${S.court_year_stability.n_courts} 院輕重方向逐年一致`, null, 16);
-card(s, MX, 4.05, 5.95, 2.6, '3. 偷同樣金額，各地院不一樣', `${nSig}/${kwBins.length} 金額區間差異顯著；控制 15 個因素後仍顯著；${D.strict.court_name}較重、${D.lenient.court_name}較輕`, null, 16);
-card(s, 6.75, 4.05, 5.95, 2.6, '4. ANN vs 線性迴歸', `ANN MAE ${n1(annR.MAE_days)} 日、準確率 ${pct(annR.ACC, 0)}；與線性迴歸預測高度一致（r = ${n2(C2.r_pred)}），${ciExcl0 ? '差異顯著' : '差異不顯著'}`, null, 16);
+card(s, MX, 4.05, 5.95, 2.6, '3. 偷同樣金額，各地院不一樣', `${nSig}/${kwBins.length} 金額區間差異顯著；控制案件因素後仍顯著；${D.strict.court_name}較重、${D.lenient.court_name}較輕；法官差異更大`, null, 16);
+card(s, 6.75, 4.05, 5.95, 2.6, '4. 9 種模型預測', `MAE 最低 ${Object.keys(R).filter(k => !k.startsWith('M0')).sort((a, b) => R[a].MAE_days - R[b].MAE_days)[0].replace(/^M\d+ /, '')}；ANN 集成比線性迴歸少 ${n2(C2.mae_diff)} 日（${ciExcl0 ? '顯著' : '不顯著'}）；準確率瓶頸在資料，知道法官可達 ${pct(M.judge_ceiling.ACC, 0)}`, null, 16);
 
 s = content('研究限制與未來方向');
 s.addText('研究限制', { x: MX, y: 1.4, w: 5.9, h: 0.4, fontSize: 17, bold: true, color: HEX.dk2, isTextBox: true, margin: 0, fontFace: FONT });

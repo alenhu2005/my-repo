@@ -134,7 +134,10 @@ add(P('主要發現如下：'));
 add(B(`**金額與刑度高度相關**：竊取金額中位數為 ${n0(S.amount_median)} 元；金額與刑度之 Spearman 相關係數為 ${n2(S.spearman_amount_sent[0])}。控制其他因素後，金額加倍，刑度約增加 ${n1(S.amount_double_effect_pct)}%。宣告刑以拘役最多（${shareStr}）。`));
 add(B(`**偷同樣金額，各地院判得不一樣**：在 ${kwBins.length} 個金額區間中，有 ${nSigBins} 個區間的各院刑度差異達統計顯著（Kruskal-Wallis 檢定，p < 0.05）。以「平均案件」偷 1 萬元為例，預測刑度最低的${fxMin}地院約 ${n0(fixedPred[fxMin]['10000'])} 日，最高的${fxMax}地院約 ${n0(fixedPred[fxMax]['10000'])} 日。`));
 add(B(`**控制案件特徵後仍有法院效果**：加入法院變數後迴歸 R² 由 ${n3(S.ols_r2_nocourt)} 提升至 ${n3(S.ols_r2_court)}（F = ${n1(S.anova_court_F)}，${pfmt(S.anova_court_p)}）；在案件數 300 筆以上的法院中，${D.lenient.court_name}地院量刑最輕（${fePct(D.lenient)}），${D.strict.court_name}地院最重（${fePct(D.strict)}）。`));
-add(B(`**ANN 預測表現**：在 ${n0(ts.n_test)} 筆測試集上，${D.ann.replace(/^M\d+ /, '')} 之刑度 MAE 為 ${n1(annR.MAE_days)} 日、刑種分類準確率 ${pct(annR.ACC)}；線性迴歸 MAE 為 ${n1(linR.MAE_days)} 日。兩者 MAE 差距 ${n2(C.mae_diff)} 日（95% CI ${n2(C.mae_diff_ci[0])}～${n2(C.mae_diff_ci[1])}），${ciExcl0 ? (C.mae_diff > 0 ? 'ANN 顯著優於' : '線性迴歸顯著優於') : '兩者差異不顯著'}${ciExcl0 ? (C.mae_diff > 0 ? '線性迴歸' : ' ANN') : ''}。`));
+const RR = D.results, nm = Object.keys(RR).filter(k => !k.startsWith('M0'));
+const bestMAE = nm.sort((a, b) => RR[a].MAE_days - RR[b].MAE_days)[0], bestACC = nm.slice().sort((a, b) => RR[b].ACC - RR[a].ACC)[0];
+add(B(`**11 個模型預測比較**：在 ${n0(ts.n_test)} 筆測試集上，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種分類最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 的 MAE 為 ${n2(annR.MAE_days)} 日，比線性迴歸（${n2(linR.MAE_days)} 日）少 ${n2(C.mae_diff)} 日（95% CI ${n2(C.mae_diff_ci[0])}～${n2(C.mae_diff_ci[1])}，${ciExcl0 ? '差異顯著' : '差異不顯著'}）。若額外知道承辦法官，準確率可升至 ${pct(M.judge_ceiling.ACC)}，顯示預測的瓶頸在於判決書未記載的資訊。`));
+add(B(`**經濟狀況影響很小**：判決記載「小康以上」的被告平均刑度較低，但控制前科、累犯、金額、法院等因素後，貧困與勉持者僅比小康以上者高 ${n1(E.econ.effects['貧困'].pct)}% 與 ${n1(E.econ.effects['勉持'].pct)}%，偷同樣金額時經濟狀況幾乎不影響刑度。`));
 add(B(`**前科與累犯是最重要的加重因素**：有竊盜前科者刑度高出約 ${n0(fx('prior_theft').pct)}%、判決提及累犯者高出約 ${n0(fx('recidivist').pct)}%；已和解或賠償者則降低約 ${n0(Math.abs(fx('settled').pct))}%。`));
 add(P('**關鍵字**：竊盜罪、量刑、判決書、文字探勘、資料清洗、人工神經網路、PyTorch、法院差異'));
 
@@ -195,7 +198,7 @@ add(TABLE(['比較面向', '司法院事實型量刑資訊系統', '本研究'],
 const SB = E.sys_bracket; const fbk = Object.keys(SB.fine_bins);
 add(P(`**金額分級的差異特別關鍵。** 系統的「竊盜既遂該次財物之價值」選項最低一級為「未滿 1 萬元」，其上依序為 1～3 萬、3～5 萬、5～10 萬、10～30 萬、30～50 萬、50～100 萬及 100 萬元以上。然而普通竊盜的金額多半很小：依此分級，本研究樣本有 **${pct(SB.below10k)}** 落在「未滿 1 萬元」這一級。在這一級之內，刑度其實仍隨金額明顯變化：偷不到 100 元的刑度中位數為 ${n0(SB.fine_bins[fbk[0]].median)} 日，偷 3 千～1 萬元則為 ${n0(SB.fine_bins[fbk[fbk.length - 1]].median)} 日；判有期徒刑的比例也由 ${pct(SB.fine_bins[fbk[0]].prison)} 升至 ${pct(SB.fine_bins[fbk[fbk.length - 1]].prison)}（Kruskal-Wallis ${pfmt(SB.kw_p)}）。換言之，系統的金額分級適合區分高額竊盜，但對大多數普通竊盜案件而言，「偷 50 元」與「偷 9,000 元」會被歸在同一級；本研究使用實際金額，才能看出這段量刑梯度。`));
 add(FIGURE('fig28_sys_bracket.png', '依司法院系統金額分級的樣本分布（左），以及「未滿 1 萬元」內部的刑度差異（右）；30 萬元以上因極端值處理而無樣本'));
-add(P('舉例來說，在系統中逐院查詢「普通竊盜、坦承、無前案」時，各院符合條件的判決數可能從數百件到個位數不等，小法院的分布很容易因為樣本太少而不穩定；而且即使條件相同，各院案件的金額分布仍可能不同。本研究以迴歸控制 15 個情狀與實際金額，並以 ANN 把「同一批案件」送到每一個法院做反事實模擬，能直接回答「同樣的案子換一個法院審理，刑度差多少、差異是否顯著」。'));
+add(P('舉例來說，在系統中逐院查詢「普通竊盜、坦承、無前案」時，各院符合條件的判決數可能從數百件到個位數不等，小法院的分布很容易因為樣本太少而不穩定；而且即使條件相同，各院案件的金額分布仍可能不同。本研究以迴歸控制 16 個情狀、經濟狀況與實際金額，並以 ANN 把「同一批案件」送到每一個法院做反事實模擬，能直接回答「同樣的案子換一個法院審理，刑度差多少、差異是否顯著」。'));
 add(P('簡言之，司法院系統是「**查個案行情**」的工具，本研究則是「**系統性檢驗各法院量刑一致性**」的實證分析，兩者互補。'));
 
 // ===== 第三章 =====
@@ -238,151 +241,8 @@ const PRE = JSON.parse(fs.readFileSync(path.join(L.OUT, 'preprocess.json'), 'utf
 const VAL = JSON.parse(fs.readFileSync(path.join(L.OUT, 'system_validation.json'), 'utf8'));
 require('./ch4')({ add, H1, H2, H3, P, B, N, CODE, TABLE, FIGURE, NOTE, AlignmentType, S, funnel, n0, n1, n2, n3, pct, D, qa, PRE, shareStr, VAL, NAMED });
 
-// ===== 第五章 =====
-add(H1('第五章　訓練方式'));
-add(H2('5.1 預測任務定義'));
-add(P('本研究同時處理兩個預測任務，並以「多任務學習」（multi-task learning）讓 ANN 同時學習：'));
-add(B('**迴歸任務**：預測刑度 y = log(1 + 刑度日數)。評估時再轉回「日」計算 MAE（平均絕對誤差）。'));
-add(B('**分類任務**：預測宣告刑種類（罰金／拘役／有期徒刑，3 類）。評估指標為準確率與 macro-F1。'));
-add(P('兩個任務共用同一組隱藏層，因為「判什麼刑種」與「判多重」都取決於相同的案件情狀；共用表示法可以讓兩個任務互相幫助，也只需訓練一個模型。'));
-add(H2('5.2 特徵工程（NumPy）'));
-add(P('模型輸入共三類：'));
-add(TABLE(['特徵類型', '內容', '維度', '處理方式'], [
-  ['數值特徵', 'log10(金額)、log10(金額)²、判決年度', '3', '先取 log 再 z-score 標準化；平方項讓線性模型也能表達非線性'],
-  ['情狀旗標', '第四章 4.10 節的 15 個 0/1 變數', '15', '標準化'],
-  ['金額來源', '總額／逐項／主文犯罪所得（one-hot）', '3', '讓模型知道金額可信度不同'],
-  ['法院', '22 所地方法院', '1（索引）', '線性模型用 one-hot；ANN 用 Embedding 層'],
-  ['文字', '犯罪事實前 600 字之中文字元 bigram', '≈131,072 桶', '雜湊技巧（hashing trick）＋ EmbeddingBag'],
-], [1.1, 2.6, 1, 2.6], 'ANN 輸入特徵', { size: 18, align: [AlignmentType.LEFT, AlignmentType.LEFT, AlignmentType.CENTER, AlignmentType.LEFT] }));
-add(P('標準化只用**訓練集**的平均數與標準差計算，再套用到驗證集與測試集，避免測試資料的資訊洩漏到訓練過程。'));
-add(CODE(`la = df.log_amount.to_numpy(np.float32)
-z  = (la - la.mean()) / la.std()
-X  = np.column_stack([z, z**2, year_c] + [df[c].to_numpy(np.float32) for c in BIN] + src_onehot)
-mu, sd = X[train].mean(0), X[train].std(0) + 1e-6      # 只用訓練集
-Xs = (X - mu) / sd`));
-add(H2('5.3 資料切分：訓練集、驗證集、測試集'));
-add(P(`依固定亂數種子（seed = 42）將資料隨機切成三份：**訓練集 70%（${n0(M.split.train)} 筆）**用來更新模型參數、**驗證集 15%（${n0(M.split.val)} 筆）**用來挑選超參數與決定何時停止訓練（early stopping）、**測試集 15%（${n0(M.split.test)} 筆）**只在最後評估一次，作為模型真實表現的估計。`));
-add(P(`另外做一組**時間外推測試**：以 2019～2025 年判決（${n0(M.split.time_train)} 筆）訓練，預測 2026 年判決（${n0(M.split.time_test)} 筆），檢驗模型能否推廣到「未來」的案件。`));
-add(H2('5.4 對照模型'));
-add(P('為了判斷 ANN 是否真的有幫助，本研究建立三種對照模型，全部在相同的訓練集訓練、相同的測試集評估：'));
-add(B('**M0 平均數 baseline**：迴歸一律預測訓練集平均，分類一律預測最多的類別。任何有用的模型都必須明顯優於它。'));
-add(B('**M1／M2 線性迴歸（NumPy 手刻）**：以正規方程式（normal equation）求解，加上很小的 ridge 項確保矩陣可逆：β = (XᵀX + λI)⁻¹ Xᵀy。M2 另外加入法院 one-hot。分類部分以 NumPy 手刻多元邏輯斯迴歸（softmax regression），用批次梯度下降訓練 300 次。'));
-add(B('**M3 梯度提升樹（HistGradientBoosting）**：常見的非深度學習強基準，法院作為類別特徵。'));
-add(CODE(`def np_ols(A_tr, y, A_te, ridge=1e-3):            # NumPy 閉式解
-    A_tr = np.column_stack([np.ones(len(A_tr)), A_tr])
-    beta = np.linalg.solve(A_tr.T @ A_tr + ridge*np.eye(A_tr.shape[1]), A_tr.T @ y)
-    return np.column_stack([np.ones(len(A_te)), A_te]) @ beta
-
-def softmax_reg(A, y, A_te, epochs=300, lr=0.5):  # NumPy 梯度下降
-    W = np.zeros((A.shape[1], 3)); Y = np.eye(3)[y]
-    for _ in range(epochs):
-        P = softmax(A @ W)
-        W -= lr * (A.T @ (P - Y) / len(A) + 1e-4 * W)`));
-add(H2('5.5 ANN 模型架構'));
-add(P('本研究的 ANN（SentencingNet）以 PyTorch 實作，架構如下圖。三種輸入先各自轉成向量，再串接（concat）後通過共享的隱藏層，最後分成兩個輸出頭：'));
-add(FIGURE('fig00_ann_arch.png', 'ANN（SentencingNet）架構圖'));
-add(B('**法院 Embedding**：把每個法院對應到一個 d 維的可學習向量。與 one-hot 相比，Embedding 可以讓「量刑風格相近」的法院在向量空間中彼此靠近，第七章會把這些向量畫出來。'));
-add(B('**文字 EmbeddingBag**：把犯罪事實的中文字元 bigram（例如「機車」「超商」「現金」）雜湊到 131,072 個桶，每個桶對應一個 32 維向量，取平均作為整段文字的表示。這讓模型能從原文中學到規則抽取不到的資訊。'));
-add(B('**隱藏層**：Linear → BatchNorm → ReLU → Dropout。BatchNorm 穩定訓練，Dropout 隨機關閉部分神經元以減少過度擬合。'));
-add(B('**輸出頭**：迴歸頭輸出 1 個數值（log 刑度）；分類頭輸出 3 個 logits，經 softmax 得到三種刑種的機率。'));
-add(CODE(`class SentencingNet(nn.Module):
-    def __init__(self, n_feat, n_court, use_court=True, use_text=False,
-                 d_court=4, d_text=32, hidden=(128, 64), p=0.2):
-        super().__init__()
-        d_in = n_feat
-        if use_court: self.court_emb = nn.Embedding(n_court, d_court); d_in += d_court
-        if use_text:  self.text_emb  = nn.EmbeddingBag(2**17, d_text, mode='mean'); d_in += d_text
-        layers = []
-        for h in hidden:
-            layers += [nn.Linear(d_in, h), nn.BatchNorm1d(h), nn.ReLU(), nn.Dropout(p)]; d_in = h
-        self.trunk = nn.Sequential(*layers)
-        self.head_reg = nn.Linear(d_in, 1)      # 刑度
-        self.head_cls = nn.Linear(d_in, 3)      # 刑種
-
-    def forward(self, x, c, text=None, offsets=None):
-        h = [x, self.court_emb(c)] + ([self.text_emb(text, offsets)] if self.use_text else [])
-        h = self.trunk(torch.cat(h, 1))
-        return self.head_reg(h).squeeze(1), self.head_cls(h)`));
-add(P('本研究比較三種 ANN，以了解各種輸入的貢獻：**M4** 只用案件特徵（不含法院）、**M5** 加入法院 Embedding、**M6** 再加入犯罪事實文字。'));
-add(H2('5.6 損失函數與訓練設定'));
-add(TABLE(['設定', '數值', '說明'], [
-  ['損失函數', 'MSE + 0.5 × CrossEntropy', '迴歸與分類加權相加；分類 loss 數值較大，故乘 0.5 平衡'],
-  ['優化器', 'AdamW', `學習率 ${D.bestHP.lr}，weight decay 1e-4（L2 正則化）`],
-  ['Batch size', '256', '每次以 256 筆計算梯度'],
-  ['學習率調整', 'ReduceLROnPlateau', '驗證 loss 3 個 epoch 未改善時學習率減半'],
-  ['Early stopping', 'patience = 8', '驗證 loss 連續 8 個 epoch 未改善即停止，並還原最佳權重'],
-  ['最大 epoch', '80', ''],
-  ['亂數種子', '42', '確保結果可重現'],
-], [1.3, 1.8, 3.6], 'ANN 訓練設定', { align: [AlignmentType.LEFT, AlignmentType.LEFT, AlignmentType.LEFT] }));
-add(CODE(`for epoch in range(80):
-    for b in batches(train, 256):                       # 訓練
-        pred_reg, pred_cls = model(X[b], court[b])
-        loss = F.mse_loss(pred_reg, y_reg[b]) + 0.5 * F.cross_entropy(pred_cls, y_cls[b])
-        opt.zero_grad(); loss.backward(); opt.step()
-    val_loss = evaluate(model, val)                     # 驗證
-    scheduler.step(val_loss)
-    if val_loss < best: best = val_loss; torch.save(model.state_dict(), 'best.pt')
-    elif (wait := wait + 1) >= 8: break                 # early stopping`));
-add(H2('5.7 超參數搜尋'));
-add(P(`在驗證集上以網格搜尋（grid search）比較 ${M.n_hp} 組超參數：隱藏層結構（64／128-64／256-128-64）× Dropout（0.1／0.3）× 學習率（0.001／0.003）× 法院 Embedding 維度（4／8）。每組都只用訓練集訓練、以驗證集 loss 評分，**測試集完全不參與**。下表為驗證 loss 最低的前 8 組，最佳組合為隱藏層 ${D.bestHP.hidden.join('-')}、Dropout ${D.bestHP.p}、學習率 ${D.bestHP.lr}、Embedding 維度 ${D.bestHP.d_court}。`));
-add(TABLE(['排名', '隱藏層', 'Dropout', '學習率', 'Embedding 維度', '驗證 loss', 'Epochs'], M.hp_top.map((r, i) => [i + 1, r.hidden, r.dropout, r.lr, r.d_court, n3(r.val_loss), r.epochs]),
-  [0.6, 1.4, 0.9, 0.9, 1.2, 1, 0.8], '超參數搜尋結果（前 8 名）'));
-add(H2('5.8 訓練過程'));
-add(P('下圖為三個 ANN 的訓練曲線。訓練 loss（虛線）持續下降，驗證 loss（實線）在若干 epoch 後趨於平緩，early stopping 在驗證 loss 不再改善時停止訓練，避免過度擬合。'));
-add(FIGURE('fig10_training_curves.png', 'ANN 訓練曲線'));
-
-// ===== 第六章 =====
-add(H1('第六章　預測結果'));
-add(H2('6.1 竊取金額與刑度的關係'));
-add(P(`在建模之前，先觀察金額與刑度的原始關係（下圖）。金額越高，判有期徒刑的比例越高：竊取金額不到 100 元的案件，有期徒刑只占 ${pct(S.pen_share_by_amount['有期徒刑']['<100'])}；10 萬元以上則達 ${pct(S.pen_share_by_amount['有期徒刑']['≥10萬'])}。刑度中位數也從 ${n0(S.sent_median_by_amount['<100'])} 日一路增加到 ${n0(S.sent_median_by_amount['≥10萬'])} 日。`));
-add(FIGURE('fig04_amount_vs_sentence.png', '竊取金額與刑種比例、刑度之關係'));
-add(P(`控制累犯、和解、法院、年度等因素後的迴歸估計顯示：在中位數金額附近，**金額加倍，刑度約增加 ${n1(S.amount_double_effect_pct)}%**；金額增加 10 倍，刑度約增加 ${n0(E.amount_10x_pct)}%。金額對刑度的影響是「遞減」的：從 100 元增加到 1,000 元的影響，大於從 1 萬元增加到 10 萬元。`));
-add(H2('6.2 測試集模型比較'));
-const mOrder = Object.keys(R);
-add(TABLE(['模型', 'MAE（日）', '中位絕對誤差', 'R²（log）', '刑種準確率', 'macro-F1'],
-  mOrder.map(k => [k, n2(R[k].MAE_days), n2(R[k].MedAE_days), n3(R[k].R2_log), pct(R[k].ACC), n3(R[k].F1_macro)]),
-  [3, 1, 1.1, 1, 1, 1], `測試集（n = ${n0(ts.n_test)}）上各模型之表現`, { size: 18 }));
-add(FIGURE('fig09_model_compare.png', '測試集模型比較'));
-const bestModel = mOrder.filter(k => !k.startsWith('M0')).sort((a, b) => R[a].MAE_days - R[b].MAE_days)[0];
-add(P(`所有模型都遠優於平均數 baseline（MAE ${n1(baseR.MAE_days)} 日、準確率 ${pct(baseR.ACC)}），代表案件特徵確實能解釋大部分刑度差異。MAE 最低的是 **${bestModel}**（${n2(R[bestModel].MAE_days)} 日）。比較三個 ANN：加入法院 Embedding 後（M4 → M5），MAE 由 ${n2(R['M4 ANN（無法院）'].MAE_days)} 變為 ${n2(R['M5 ANN + 法院 Embedding'].MAE_days)} 日；再加入犯罪事實文字（M6），MAE 為 ${n2(R['M6 ANN + 法院 Embedding + 文字'].MAE_days)} 日、刑種準確率 ${pct(R['M6 ANN + 法院 Embedding + 文字'].ACC)}。`));
-add(H2('6.3 ANN 在測試集上的預測'));
-add(P(`以下以 ${D.ann} 為代表，說明其測試集預測表現。測試集中 **${pct(ts.within7)} 的案件預測誤差在 ±7 日內、${pct(ts.within15)} 在 ±15 日內、${pct(ts.within30)} 在 ±30 日內**；誤差中位數為 ${n1(ts.median_abs)} 日。依實際刑種看，罰金案件 MAE ${n1(ts.by_type_mae['罰金'])} 日、拘役 ${n1(ts.by_type_mae['拘役'])} 日、有期徒刑 ${n1(ts.by_type_mae['有期徒刑'])} 日：刑度越重，絕對誤差也越大，這在以 log 刑度為目標的模型中是正常現象。`));
-add(FIGURE('fig23_test_error.png', 'ANN 測試集誤差分布與各金額區間誤差'));
-add(P('下表是從測試集隨機抽出的 12 筆案件，對照實際判決與 ANN 預測：'));
-add(TABLE(['法院', '年度', '金額(元)', '標的', '累犯', '實際判決', '實際(日)', 'ANN預測(日)', '預測刑種'],
-  testEx.map(r => [r['法院'], r['年度'], r['竊取金額(元)'], r['標的'], r['累犯'], r['實際判決'], r['實際(日)'], r['ANN預測(日)'], r['ANN預測刑種']]),
-  [1.1, 0.7, 1, 1.3, 0.6, 1.5, 0.8, 1, 1], '測試集預測範例（隨機 12 筆）', { size: 16 }));
-add(FIGURE('fig11_pred_vs_actual.png', '最佳模型之預測 vs 實際刑度，以及刑種分類混淆矩陣'));
-add(H2('6.4 線性迴歸與 ANN 的預測差異'));
-add(P(`本節比較 **${D.lin}** 與 **${D.ann}** 在同一個測試集上的預測。兩者使用相同的案件特徵與法院資訊，差別在於線性迴歸假設各特徵的影響是「相加」且固定的，而 ANN 可以學習非線性關係與特徵之間的交互作用。`));
-add(TABLE(['比較項目', '線性迴歸', 'ANN', '說明'], [
-  ['刑度 MAE（日）', n2(C.mae_lin), n2(C.mae_ann), '越低越好'],
-  ['R²（log 刑度）', n3(linR.R2_log), n3(annR.R2_log), '越高越好'],
-  ['刑種準確率', pct(C.acc_lin), pct(C.acc_ann), '線性為 softmax 迴歸'],
-  ['刑種 macro-F1', n3(C.f1_lin), n3(C.f1_ann), '三類平均'],
-  ['參數量', n0(C.params_lin), n0(C.params_ann), ''],
-  ['訓練時間（秒）', n2(C.sec_lin), n1(C.sec_ann), 'CPU'],
-  ['可解釋性', '高（係數即效果）', '低（需事後解釋）', ''],
-], [1.6, 1.3, 1.3, 2], '線性迴歸與 ANN 之比較'));
-add(P(`**誤差差異是否顯著？** 以 2,000 次 bootstrap 重抽測試集，「線性迴歸 MAE − ANN MAE」的平均為 ${n2(C.mae_diff)} 日，95% 信賴區間為 [${n2(C.mae_diff_ci[0])}, ${n2(C.mae_diff_ci[1])}]；Wilcoxon 符號等級檢定 ${pfmt(C.wilcoxon_p)}。逐筆比較，ANN 誤差較小的案件占 ${pct(C.ann_better_share)}。${ciExcl0 ? (C.mae_diff > 0 ? '信賴區間不含 0，表示 ANN 的預測顯著較準。' : '信賴區間不含 0，表示線性迴歸的預測顯著較準。') : '信賴區間包含 0，表示兩者整體預測準確度沒有顯著差異。'}`));
-add(P(`**兩者的預測有多相似？** 兩模型對同一案件的預測（log 刑度）相關係數高達 ${n3(C.r_pred)}（下圖左上），代表兩者學到的主要規律幾乎相同：金額、累犯與法院決定了大部分刑度。兩者預測差距最大的前 5% 案件中，累犯比例為 ${pct(C.gap_profile.recid_gap)}（全體 ${pct(C.gap_profile.recid_all)}），實際判有期徒刑的比例為 ${pct(C.gap_profile.prison_gap)}（全體 ${pct(C.gap_profile.prison_all)}），顯示兩者分歧主要發生在較重、情狀較複雜的案件。`));
-add(FIGURE('fig24_lin_vs_ann.png', '線性迴歸與 ANN 的預測差異'));
-const pdpL = C.pdp_lin, pdpA = C.pdp_ann, pg = C.pdp_grid;
-add(P(`**學到的「金額 → 刑度」曲線**：部分相依圖（下圖左下）固定其他特徵、只改變金額，觀察平均預測刑度。偷 1,000 元時，線性迴歸預測平均 ${n1(pdpL[pg.indexOf(1000)])} 日、ANN ${n1(pdpA[pg.indexOf(1000)])} 日；偷 10 萬元時分別為 ${n1(pdpL[pg.indexOf(100000)])} 日與 ${n1(pdpA[pg.indexOf(100000)])} 日。線性迴歸的曲線形狀受限於「log 金額＋平方項」的函數形式，ANN 則可自由學習曲線形狀。`));
-add(FIGURE('fig25_cm_lin_vs_ann.png', '刑種分類：線性（softmax 迴歸）與 ANN 之混淆矩陣'));
-add(NOTE('小結：線性迴歸 vs ANN', [
-  `兩者整體 MAE 分別為 ${n2(C.mae_lin)} 與 ${n2(C.mae_ann)} 日，${ciExcl0 ? '差異達統計顯著' : '差異未達統計顯著'}；預測相關係數 ${n3(C.r_pred)}，學到的主要規律一致。`,
-  '本題的特徵多為 0/1 旗標加上 log 金額，關係接近「可加」，因此線性模型已能掌握大部分結構；ANN 的優勢在於能自動處理非線性與交互作用，並能直接吃進原始文字。',
-  '線性迴歸的係數可直接解讀為「某因素讓刑度增加幾 %」，適合用於第七章的法院比較與第八章的情狀分析；ANN 則適合用於個案預測與反事實模擬。',
-]));
-add(H2('6.5 時間外推：用過去預測 2026 年'));
-const tsr = M.time_split;
-add(P(`以 2019～2025 年資料訓練的 ANN，預測 2026 年 ${n0(M.split.time_test)} 筆判決，MAE 為 ${n2(tsr.MAE_days)} 日、R² ${n3(tsr.R2_log)}、刑種準確率 ${pct(tsr.ACC)}。與隨機切分的測試結果（MAE ${n2(R['M5 ANN + 法院 Embedding'].MAE_days)} 日）相比${Math.abs(tsr.MAE_days - R['M5 ANN + 法院 Embedding'].MAE_days) < 2 ? '相當接近' : '有些差距'}，表示量刑規律在年度之間大致穩定，模型可推廣到新的年度。`));
-add(H2('6.6 哪些特徵最重要'));
-add(P('以「置換重要度」（permutation importance）衡量各特徵的貢獻：把測試集中某一特徵的值隨機打亂，看 MAE 增加多少；增加越多，表示模型越依賴該特徵。'));
-add(FIGURE('fig13_feature_importance.png', 'ANN（M5）之置換特徵重要度'));
-const imp = Object.entries(M.importance).sort((a, b) => b[1] - a[1]);
-add(P(`最重要的特徵依序為：${imp.slice(0, 5).map(([k, v]) => `${k}（+${n2(v)} 日）`).join('、')}。「審理法院」的重要度為 +${n2(M.importance['審理法院'])} 日，代表模型確實利用了法院資訊來調整預測，這呼應下一章的發現：法院之間存在系統性的量刑差異。`));
+// ===== 第五、六章 =====
+require('./ch56')({ add, H1, H2, H3, P, B, N, CODE, TABLE, FIGURE, NOTE, AlignmentType, S, E, M, D, L, n0, n1, n2, n3, pct, sgn, pfmt });
 
 // ===== 第七章 =====
 add(H1('第七章　各法院對比'));
@@ -400,17 +260,17 @@ add(H2('7.2 迴歸模型：同一個「平均案件」只改變金額與法院')
 add(P(`建立含「法院 × log 金額」交互作用的迴歸模型，讓每個法院都有自己的截距與金額斜率，再把其他情狀固定在全體平均值，預測偷 1 千元、1 萬元、5 萬元時各院的刑度（下圖）。偷 1 萬元時，預測刑度最低的是 **${fxMin}地院（${n1(fixedPred[fxMin]['10000'])} 日）**，最高的是 **${fxMax}地院（${n1(fixedPred[fxMax]['10000'])} 日）**。檢定各院金額斜率是否相同：F = ${n2(E.slope_heterogeneity_F)}，${pfmt(E.slope_heterogeneity_p)}${E.slope_heterogeneity_p < 0.05 ? '，表示各院「金額每增加一單位，刑度增加多少」也不一樣。' : '，表示各院的金額斜率差異不顯著，法院差異主要來自整體輕重（截距）而非對金額的敏感度。'}`));
 add(FIGURE('fig15_fixed_amount_by_court.png', '迴歸模型預測：同樣的平均案件偷 1 千／1 萬／5 萬元，在各地院的刑度'));
 add(H2('7.3 ANN 模擬：同一位標準被告，在各地院會被判多久'));
-add(P(`以訓練好的 ANN（M5）模擬一位「標準被告」：非累犯、無前科紀錄、坦承犯行、未和解、贓物未發還、簡易程序、2024 年判決。只改變竊取金額（50 元～10 萬元）與審理法院，觀察預測刑度（下圖）。偷 1 千元時，各院預測從 ${std1k[0][0]}地院的 ${n1(std1k[0][1])} 日到 ${std1k[std1k.length - 1][0]}地院的 ${n1(std1k[std1k.length - 1][1])} 日；偷 1 萬元時，從 ${std1w[0][0]}地院的 ${n1(std1w[0][1])} 日到 ${std1w[std1w.length - 1][0]}地院的 ${n1(std1w[std1w.length - 1][1])} 日。`));
+add(P(`以訓練好的 ANN 集成（M9）模擬一位「標準被告」：非累犯、無前科紀錄、坦承犯行、未和解、贓物未發還、簡易程序、經濟狀況未載明。只改變竊取金額（50 元～10 萬元）與審理法院，觀察預測刑度（下圖）。偷 1 千元時，各院預測從 ${std1k[0][0]}地院的 ${n1(std1k[0][1])} 日到 ${std1k[std1k.length - 1][0]}地院的 ${n1(std1k[std1k.length - 1][1])} 日；偷 1 萬元時，從 ${std1w[0][0]}地院的 ${n1(std1w[0][1])} 日到 ${std1w[std1w.length - 1][0]}地院的 ${n1(std1w[std1w.length - 1][1])} 日。`));
 add(FIGURE('fig22_model_same_amount.png', 'ANN 模擬：標準被告在不同金額、不同地院的預測刑度'));
 add(H2('7.4 控制所有案件特徵後的法院效果'));
-add(P(`以迴歸控制金額（含平方項）、15 個情狀變數、金額來源與年度，估計各法院的固定效果，並換算成「相對全國平均的刑度差異 %」（下圖右）。加入法院變數使 R² 由 ${n3(S.ols_r2_nocourt)} 提高到 ${n3(S.ols_r2_court)}，F 檢定 F = ${n1(S.anova_court_F)}、${pfmt(S.anova_court_p)}，**法院之間的差異在統計上非常顯著**。對迴歸殘差做 Kruskal-Wallis 檢定也得到相同結論（H = ${n1(S.kw_resid[0])}，${pfmt(S.kw_resid[1])}）。`));
+add(P(`以迴歸控制金額（含平方項）、16 個情狀變數、經濟狀況、金額來源與年度，估計各法院的固定效果，並換算成「相對全國平均的刑度差異 %」（下圖右）。加入法院變數使 R² 由 ${n3(S.ols_r2_nocourt)} 提高到 ${n3(S.ols_r2_court)}，F 檢定 F = ${n1(S.anova_court_F)}、${pfmt(S.anova_court_p)}，**法院之間的差異在統計上非常顯著**。對迴歸殘差做 Kruskal-Wallis 檢定也得到相同結論（H = ${n1(S.kw_resid[0])}，${pfmt(S.kw_resid[1])}）。`));
 add(FIGURE('fig05_court_effects.png', '各地院平均刑度（左）與控制案件特徵後的法院效果（右）'));
 add(TABLE(['法院', '區域', '樣本數', '平均刑度(日)', '有期徒刑比例', '罰金比例', '調整後差異'],
   [...fe].reverse().map(c => [c.court_name + '地院', c.region, n0(c.n), n1(c.raw_mean), pct(c.pct_prison), pct(c.pct_fine), `${sgn(c.pct)}%（${sgn(c.lo)}～${sgn(c.hi)}）`]),
   [1, 0.7, 0.8, 1, 1, 0.9, 1.8], '各地院量刑比較（依調整後差異由重到輕排序）', { size: 17 }));
 add(P(`在樣本數 300 筆以上的法院中，控制案件特徵後量刑最重的是 **${D.strict.court_name}地院（${fePct(D.strict)}）**，最輕的是 **${D.lenient.court_name}地院（${fePct(D.lenient)}）**。值得注意的是，「未調整」與「調整後」的排名並不完全一致：有些法院平均刑度高，是因為受理的案件本身金額較高或累犯較多；控制這些因素後，差距會縮小或改變方向。`));
 add(H2('7.5 ANN 反事實模擬與法院 Embedding'));
-add(P(`另一種用 ANN 比較法院的方式是「反事實模擬」：把測試集的全部案件「假裝」都送到同一個法院，讓模型預測平均刑度，重複 ${L.cf.length} 次（每院一次），得到各院的「量刑指數」（全國平均 = 100）。因為每個法院面對的是**完全相同的一批案件**，差異只能來自法院本身。ANN 的量刑指數與 7.4 節迴歸固定效果的相關係數為 **${n3(M.r_cf_fe)}**，兩種完全不同的方法得到一致的排序，提高了結論的可信度。`));
+add(P(`另一種用 ANN 比較法院的方式是「反事實模擬」：把測試集的全部案件「假裝」都送到同一個法院，讓 ANN 集成預測平均刑度，重複 ${L.cf.length} 次（每院一次），得到各院的「量刑指數」（全國平均 = 100）。因為每個法院面對的是**完全相同的一批案件**，差異只能來自法院本身。ANN 的量刑指數與 7.4 節迴歸固定效果的相關係數為 **${n3(M.r_cf_fe)}**，兩種完全不同的方法得到一致的排序，提高了結論的可信度。`));
 add(FIGURE('fig12_court_model_compare.png', 'ANN 反事實量刑指數（左）與法院 Embedding 的 PCA 投影（右）'));
 add(P(`右圖把 ANN 學到的法院 Embedding 向量以 PCA 降到二維。${M.pc1_corr >= 0.5 ? `第一主成分與量刑指數的相關係數絕對值為 ${n3(M.pc1_corr)}，代表 Embedding 的主要方向編碼了「判得輕或重」；位置相近的法院，量刑風格也相近。` : `值得注意的是，第一主成分與量刑指數的相關係數絕對值僅 ${n3(M.pc1_corr)}：Embedding 除了整體輕重之外，也同時編碼了刑種偏好（例如偏好罰金或徒刑）、對金額的敏感度等多面向差異，因此無法用單一軸線概括；法院整體的輕重排序仍以左圖的反事實量刑指數為準。圖中位置相近的法院，代表模型認為其量刑模式相近。`}`));
 add(H2('7.6 全國與各區域趨勢'));
@@ -434,7 +294,7 @@ add(H2('7.9 法官量刑偏離排行'));
 const JR = E.judge_rank;
 const jt = L.readCSV(NAMED ? 'judge_table_named.csv' : 'judge_table_anon.csv');
 const jlab = (r) => NAMED ? `${r.name || '（未擷取）'}` : `法官 ${r.anon}`;
-add(P(`為了進一步了解法官之間的差異，本節對承辦 30 件以上的 ${n0(JR.n_judges)} 位法官，計算其承辦案件在控制金額、15 項情狀、金額來源與年度後的平均殘差，換算為「相對全國的刑度偏離 %」。由於各法官承辦件數差異很大，件數少的法官平均值容易因少數極端案件而失真，因此採用**經驗貝氏收縮（empirical Bayes shrinkage）**：先估計法官之間的真實變異 τ² 與案件之間的變異 σ²，再把每位法官的平均值乘上可信度權重 τ²／(τ² + σ²／n)。件數越少，估計值越往 0（全國平均）拉近，避免把「樣本少」誤判為「判得特別重或輕」。`));
+add(P(`為了進一步了解法官之間的差異，本節對承辦 30 件以上的 ${n0(JR.n_judges)} 位法官，計算其承辦案件在控制金額、16 項情狀、經濟狀況、金額來源與年度後的平均殘差，換算為「相對全國的刑度偏離 %」。由於各法官承辦件數差異很大，件數少的法官平均值容易因少數極端案件而失真，因此採用**經驗貝氏收縮（empirical Bayes shrinkage）**：先估計法官之間的真實變異 τ² 與案件之間的變異 σ²，再把每位法官的平均值乘上可信度權重 τ²／(τ² + σ²／n)。件數越少，估計值越往 0（全國平均）拉近，避免把「樣本少」誤判為「判得特別重或輕」。`));
 add(P(`收縮後，法官偏離的標準差約為 ${n1(JR.judge_sd_pct_eb)}%；${n0(JR.n_judges)} 位法官中，有 ${n0(JR.n_sig_pos)} 位顯著偏重、${n0(JR.n_sig_neg)} 位顯著偏輕（95% 可信區間不含 0），偏離範圍介於 ${sgn(JR.min_pct)}% 至 ${sgn(JR.max_pct)}%。下圖列出承辦 50 件以上、偏離最輕與最重的各 15 位法官。`));
 add(FIGURE(NAMED ? 'fig30_judge_rank_named.png' : 'fig30_judge_rank_anon.png', '量刑偏離最輕與最重的各 15 位法官（經驗貝氏收縮）'));
 const big50 = jt.filter(r => Number(r.n) >= 50);
@@ -451,7 +311,7 @@ else add(P('（法官以「法院-編號」匿名代碼表示，編號依代碼�
 
 add(NOTE('小結：偷同樣金額，各地院判得一樣重嗎？', [
   `不一樣。在金額相同的情況下，${nSigBins}/${kwBins.length} 個金額區間的各院刑度差異達統計顯著。`,
-  `控制金額、累犯、和解等 15 個因素後，法院固定效果仍顯著（${pfmt(S.anova_court_p)}）；${D.strict.court_name}地院比全國平均重約 ${n0(D.strict.pct)}%，${D.lenient.court_name}地院輕約 ${n0(Math.abs(D.lenient.pct))}%。`,
+  `控制金額、累犯、和解、經濟狀況等因素後，法院固定效果仍顯著（${pfmt(S.anova_court_p)}）；${D.strict.court_name}地院比全國平均重約 ${n0(D.strict.pct)}%，${D.lenient.court_name}地院輕約 ${n0(Math.abs(D.lenient.pct))}%。`,
   `迴歸與 ANN 兩種方法得到的法院排序高度一致（r = ${n3(M.r_cf_fe)}）。`,
   '差異多半屬於「同一刑種內的天數差異」，以及罰金／拘役的選擇偏好，而不是極端的輕重落差。',
 ]));
@@ -470,11 +330,20 @@ add(H2('8.3 哪些情狀讓刑度變重或變輕？'));
 add(FIGURE('fig17_factor_effects.png', '各情狀因素對刑度的影響（控制金額、法院、年度）'));
 const fxs = Object.values(facEff).sort((a, b) => b.pct - a.pct);
 add(P(`上圖為迴歸係數換算成的百分比效果。加重刑度最多的是${fxs.slice(0, 3).map(f => `${f.label}（${sgn(f.pct)}%）`).join('、')}；減輕最多的是${fxs.slice(-3).reverse().map(f => `${f.label}（${sgn(f.pct)}%）`).join('、')}。這些方向大致符合刑法第 57 條的量刑原則：前科素行、犯後態度（和解、賠償）與犯罪所生損害（贓物是否發還）都會反映在刑度上。`));
-add(H2('8.4 偷什麼東西？'));
+const EC = E.econ, EE = EC.effects, ED = EC.desc;
+add(H2('8.4 經濟狀況：偷同樣金額，刑度有差嗎？'));
+add(P(`判決書在量刑理由中常寫「兼衡被告……家庭經濟狀況」，但經濟狀況真的會影響刑度嗎？本研究從判決中抽取經濟狀況（見第四章），分析樣本中${Object.entries(EC.share).map(([k, v]) => `${k} ${pct(v)}`).join('、')}。下圖左為偷同樣金額時，不同經濟狀況被告的平均刑度（未調整）；右圖為控制金額、前科、累犯、和解、法院、年度等因素後，相對「小康以上」的刑度差異。`));
+add(FIGURE('fig31_econ.png', '經濟狀況與刑度：同金額比較（左，未調整）與控制其他因素後的效果（右）'));
+add(TABLE(['經濟狀況', '件數', '金額中位數', '累犯比例', '竊盜前科', '無業比例', '平均刑度(日)', '調整後差異'], ['貧困', '勉持', '小康以上', '未載明'].map(k => [k, n0(ED[k].n), n0(ED[k].amount), pct(ED[k].recid), pct(ED[k].prior), pct(ED[k].unemp), n1(ED[k].days), k === '小康以上' ? '基準' : `${sgn(EE[k].pct, 1)}%（${sgn(EE[k].lo, 1)}～${sgn(EE[k].hi, 1)}）`]),
+  [1, 0.8, 1, 0.9, 0.9, 0.9, 1, 1.8], '各經濟狀況被告的特徵與刑度', { size: 17 }));
+add(P(`**未調整時**，經濟狀況「小康以上」的被告平均刑度最低（${n1(ED['小康以上'].days)} 日），貧困者 ${n1(ED['貧困'].days)} 日、勉持者 ${n1(ED['勉持'].days)} 日。但表中可以看到，經濟較差的被告累犯與竊盜前科的比例也較高。**控制這些因素後**，貧困者只比小康以上高 ${n1(EE['貧困'].pct)}%（${EE['貧困'].p < 0.05 ? '顯著' : '不顯著'}），勉持者高 ${n1(EE['勉持'].pct)}%（${EE['勉持'].p < 0.05 ? '顯著' : '不顯著'}）。也就是說，表面上「經濟好的人判得輕」，主要是因為他們較少有前科，而不是法官依經濟狀況調整刑度。`));
+add(P(`再檢驗「經濟狀況 × 金額」的交互作用，也就是「經濟差的人偷小錢時，是否特別容易被從輕」：交互作用的 F 檢定 ${pfmt(EC.interaction_p)}，${EC.interaction_p < 0.05 ? '達顯著，各經濟等級的金額斜率不同。' : '不顯著，各經濟等級的「金額 → 刑度」斜率沒有差別。'}以迴歸模型預測同一個平均案件：偷 1,000 元時，貧困、勉持、小康以上分別約 ${['貧困', '勉持', '小康以上'].map(k => n1(EC.pred[k]['1000'])).join('、')} 日；偷 1 萬元時約 ${['貧困', '勉持', '小康以上'].map(k => n1(EC.pred[k]['10000'])).join('、')} 日，差距都在 1～2 日以內。第六章的置換重要度也得到相同結論：打亂經濟狀況後，模型預測幾乎不受影響。`));
+add(P('需要注意的是，約三分之二的判決沒有寫明經濟狀況，且經濟狀況多為被告於警詢時「自陳」，未經查證；因此這裡的結論是「判決記載的經濟狀況與刑度關聯很小」，不能直接推論法官完全不考慮經濟因素。'));
+add(H2('8.5 偷什麼東西？'));
 const IT = Object.entries(E.item_table).sort((a, b) => b[1].n - a[1].n);
 add(FIGURE('fig18_items.png', '各類竊取標的之案件數、金額與調整後刑度差異'));
 add(P(`除「其他」類外，最常見的竊取標的是${IT.filter(([k]) => k !== '其他').slice(0, 3).map(([k, v]) => `${k}（${n0(v.n)} 件）`).join('、')}。各類標的的金額差異很大：${IT.sort((a, b) => b[1].amount - a[1].amount).slice(0, 2).map(([k, v]) => `${k}中位數 ${n0(v.amount)} 元`).join('、')}，而${IT.sort((a, b) => a[1].amount - b[1].amount).slice(0, 2).map(([k, v]) => `${k}僅 ${n0(v.amount)} 元`).join('、')}。控制金額與其他因素後，不同標的之間仍有刑度差異（上圖右），可能反映法院對特定類型竊盜（如偷電纜影響公共安全、偷機車影響生計）的評價不同。`));
-add(H2('8.5 其他年度趨勢'));
+add(H2('8.6 其他年度趨勢'));
 add(FIGURE('fig21_trend_extra.png', '竊取金額、各區域判決量與累犯／和解／緩刑比例之年度變化'));
 const ye = E.year_extra; const yk = Object.keys(ye).sort();
 const yk2 = yk.filter(y => Number(y) < 2026); const ykL = yk2[yk2.length - 1];
@@ -486,7 +355,8 @@ add(H2('9.1 研究問題的回答'));
 add(N(`**竊取金額與刑度的關係**：兩者高度正相關，金額加倍時刑度約增加 ${n1(S.amount_double_effect_pct)}%，且金額越高，判有期徒刑的比例越高。但金額並非唯一因素，前科、累犯、和解、贓物發還等情狀同樣重要，其中竊盜前科與累犯的加重效果最大。`, 'num4'));
 add(N(`**全國與區域趨勢**：${yrs[0]}～${yL} 年間，竊盜判決量逐年增加；平均刑度由 ${n1(yt[yrs[0]].mean)} 日變為 ${n1(yt[yL].mean)} 日，控制案件特徵後約 ${sgn(yt[yL].adj_pct)}%，整體略為趨輕。各區域之間存在顯著差異；${CYS.n_stable}/${CYS.n_courts} 所法院每年的相對輕重方向一致，但花蓮、桃園等院近年明顯轉重。`, 'num4'));
 add(N(`**偷同樣金額，各地院是否判得不同**：是。不論是同金額區間直接比較、迴歸模型、ANN 模擬或法院固定效果，都顯示法院之間存在統計上顯著的差異；${D.strict.court_name}地院相對較重、${D.lenient.court_name}地院相對較輕。不過差異多為同一刑種內數天至數十天的落差，以及罰金／拘役的選擇偏好。`, 'num4'));
-add(N(`**ANN 預測與迴歸比較**：ANN 在測試集上的 MAE 為 ${n1(annR.MAE_days)} 日、刑種準確率 ${pct(annR.ACC)}；線性迴歸 MAE 為 ${n1(linR.MAE_days)} 日。兩者預測高度一致（r = ${n3(C.r_pred)}），${ciExcl0 ? (C.mae_diff > 0 ? 'ANN 的誤差顯著較小' : '線性迴歸的誤差顯著較小') : '準確度差異不顯著'}。在特徵以 0/1 旗標為主的結構化資料上，線性模型已相當有競爭力；ANN 的價值在於能整合文字等非結構化資訊，並方便做反事實模擬。`, 'num4'));
+add(N(`**ANN 預測與其他模型比較**：比較 11 個模型後，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 比線性迴歸少 ${n2(C.mae_diff)} 日誤差（${ciExcl0 ? '顯著' : '不顯著'}），但兩者預測相關係數 ${n3(C.r_pred)}。各模型準確率都在六成多，瓶頸在於判決書未記載的資訊：額外知道承辦法官，準確率即可升至 ${pct(M.judge_ceiling.ACC)}。`, 'num4'));
+add(N(`**經濟狀況**：判決記載的經濟狀況與刑度的關聯很小；控制前科、累犯等因素後，偷同樣金額時，不同經濟狀況的被告刑度相差不到 ${n0(Math.max(Math.abs(E.econ.effects['貧困'].pct), Math.abs(E.econ.effects['勉持'].pct)) + 1)}%。`, 'num4'));
 add(H2('9.2 研究限制'));
 add(B('**資料抽取誤差**：金額、累犯、和解等變數以規則式文字探勘取得，雖經人工抽查驗證，仍存在誤判；特別是「累犯」可能出現在檢察官主張但法院未採的段落，雖已加入否定語境規則，仍無法完全排除。'));
 add(B('**樣本選擇**：只保留單一被告、單一罪且有記載金額的判決，約占原始資料的三分之一。數罪併罰的慣竊案件、未記載價值的機車竊盜等並未納入，結論不一定適用於這些案件。'));
@@ -494,7 +364,8 @@ add(B('**未觀察到的因素**：判決書不一定完整記載被告的前科
 add(B('**刑度換算的假設**：將罰金依易服勞役標準換算為日數，以及將有期徒刑每月以 30 日計，都是為了建模而做的簡化；三種刑種在實際嚴厲程度上並不完全等價。'));
 add(B('**相關不等於因果**：本研究呈現的是法院與刑度的關聯，無法據以斷定某法院「不公平」。'));
 add(H2('9.3 未來方向'));
-add(B('使用預訓練的中文語言模型（如 BERT）取代字元 bigram，從犯罪事實中萃取更細緻的情狀。'));
+add(B('使用預訓練的中文語言模型（如 BERT）取代字元 bigram，從犯罪事實與量刑理由中萃取更細緻的情狀；M10 已顯示文字能提升刑種準確率。'));
+add(B('取得前科紀錄的細節（次數、距今時間、罪名），這是目前判決書中最缺乏、但對量刑最重要的資訊。'));
 add(B('納入數罪併罰案件，以「每一罪」為單位建模，擴大樣本並涵蓋慣竊。'));
 add(B('擴展到加重竊盜、詐欺等其他常見罪名，比較不同罪名的地區差異。'));
 add(B('結合司法院量刑資訊系統，檢驗量刑趨勢建議實施前後，各院差異是否縮小。'));
@@ -510,8 +381,13 @@ add(TABLE(['檔案', '功能', '主要套件'], [
   ['src/03_clean.py', '套用排除條件、清洗漏斗、刑度換算', 'NumPy、pandas'],
   ['src/04_analysis.py', '描述統計、法院固定效果、趨勢分析', 'statsmodels、SciPy、matplotlib'],
   ['src/04b_extra.py', '同金額比較、速查表、情狀效果、標的、法官分析', 'statsmodels、SciPy'],
-  ['src/05_model.py', 'NumPy 線性模型、梯度提升樹、PyTorch ANN、超參數搜尋、迴歸 vs ANN 比較', 'NumPy、scikit-learn、PyTorch'],
+  ['src/05_model.py', '12 個模型的訓練與調參（NumPy 線性／交互作用迴歸、k-NN、隨機森林、HistGB、LightGBM、PyTorch ANN 與集成）', 'NumPy、scikit-learn、LightGBM、PyTorch'],
+  ['src/05b_model_figs.py', '模型比較圖、迴歸 vs ANN、法院反事實模擬、置換重要度、法官上限實驗', 'PyTorch、LightGBM、SciPy'],
+  ['src/05c_export_web.py', '匯出網頁版模型參數（JSON）', 'NumPy'],
   ['src/06_diagrams.py', '流程圖與 ANN 架構圖', 'matplotlib'],
+  ['src/07_preprocess.py', '前處理說明圖表與統計（含易科罰金、易服勞役）', 'pandas'],
+  ['src/09_validate_system.py', '與司法院事實型量刑資訊系統交叉驗證', 'pandas'],
+  ['docs/index.html', '線上量刑預測器（GitHub Pages）', 'JavaScript'],
   ['report/build_docx.js', '產生本報告 Word 檔', 'docx（Node.js）'],
   ['report/build_pptx.js', '產生簡報 PPT 檔', 'pptxgenjs（Node.js）'],
 ], [1.6, 3.4, 1.8], '程式檔案說明', { size: 18, align: [AlignmentType.LEFT, AlignmentType.LEFT, AlignmentType.LEFT] }));
@@ -521,7 +397,7 @@ add(TABLE(['欄位', '說明'], [
   ['date / year', '判決日期、年度'], ['pen_type / pen_class', '宣告刑種類（罰金=0、拘役=1、有期徒刑=2）'],
   ['prison_m / detention_d / fine', '有期徒刑月數、拘役日數、罰金金額'], ['sent_days / log_sent', '統一換算之刑度日數、log(1+日數)'],
   ['amount / log_amount / amount_src', '竊取金額、log10 金額、金額來源（total/items/main_gain）'], ['probation', '是否宣告緩刑'],
-  ['recidivist … flag_simple', '15 個情狀旗標（見第四章 4.10 節）'], ['item_cat', '竊取標的分類（10 類）'], ['judge_id', '承辦法官匿名代碼（SHA-1 雜湊）'],
+  ['recidivist … unemployed', '16 個情狀旗標（見第四章 4.10 節）'], ['econ', '經濟狀況（貧困／勉持／小康以上／未載明）'], ['item_cat', '竊取標的分類（10 類）'], ['judge_id', '承辦法官匿名代碼（SHA-1 雜湊）'],
 ], [2, 4.5], '分析資料欄位', { size: 18, align: [AlignmentType.LEFT, AlignmentType.LEFT] }));
 add(H2('附錄 D　法官量刑偏離一覽（承辦 30 件以上）'));
 add(P(`依調整後偏離由輕到重排序，共 ${n0(jt.length)} 位法官。偏離經經驗貝氏收縮，括號內為 95% 可信區間。${NAMED ? '' : '法官以匿名代碼表示。'}`, { run: { size: 20 } }));
