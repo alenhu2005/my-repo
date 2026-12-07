@@ -1,0 +1,15 @@
+#!/bin/bash
+# 一鍵重跑：清洗 → 分析 → 模型 → 圖表 → 報告（匿名版＋實名版）
+set -e
+cd "$(dirname "$0")/src"
+python3 02_parse.py
+python3 03_clean.py
+python3 04_analysis.py
+python3 04b_extra.py
+python3 05_model.py
+python3 06_diagrams.py
+python3 07_preprocess.py
+python3 09_validate_system.py
+cd ../report
+export NODE_PATH=$PWD/node_modules:/usr/local/lib/node_modules_global
+for v in 0 1; do NAMED=$v node build_docx.js; NAMED=$v node build_pptx.js; done

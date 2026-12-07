@@ -1,0 +1,11 @@
+# 原始判決全文與中間資料含被告、被害人姓名，不上傳；可用 src/01_scrape.py 重新下載
+data/raw/
+data/processed/
+data/*.log
+# 套件與暫存
+report/node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+# 模型權重（可由 src/05_model.py 重新訓練）
+models/*.pt
