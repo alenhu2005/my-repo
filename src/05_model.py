@@ -2,7 +2,7 @@
 05_model.py — 量刑預測模型：特徵工程、訓練、調參、測試集評估（不使用判決年度）
 
 任務（多任務）：(1) 迴歸：log(1+刑度日數)　(2) 分類：刑種（罰金／拘役／有期徒刑）
-特徵：log 金額、金額平方、16 項情狀（含無業）、金額來源、經濟狀況（4 級）、竊取標的（10 類）＋審理法院
+特徵：log 金額、金額平方、16 項情狀（含無業）、金額來源、經濟狀況（4 級）、竊取標的（10 類）、12 項案件細節（10 類）＋審理法院
 　　　※ 不使用判決年度：預測對象是未來的案件，年度只會讓模型記住過去某一年的平均
 模型（M0 為比較基準）：
   M0  平均數 baseline
@@ -35,12 +35,13 @@ BIN = ['recidivist', 'recid_enhanced', 'prior_theft', 'clean_record', 'settled',
 SRC = ['total', 'items', 'main_gain']
 ECON = ['貧困', '勉持', '小康以上', '未載明']
 ITEMS = ['其他', '汽機車', '自行車', '手機/3C', '現金/錢包', '金屬/電纜', '農漁產品', '酒類/食品', '衣物/包包/化妝品', '工具/零件']
-FEAT_NAMES = ['log_amount', 'log_amount^2'] + BIN + ['src_' + s for s in SRC] + ['econ_' + e for e in ECON] + ['item_' + i for i in ITEMS]
+DETAIL = ['prior_exec', 'prior_merge', 'prior_other', 'continuous', 'multi_items', 'bare_hand', 'tool', 'recycle', 'night', 'residence', 'parking', 'drug']   # 案件細節（02_parse 的 DETAIL）
+FEAT_NAMES = ['log_amount', 'log_amount^2'] + BIN + ['src_' + s for s in SRC] + ['econ_' + e for e in ECON] + ['item_' + i for i in ITEMS] + DETAIL
 la = df.log_amount.to_numpy(np.float64)
 la_mu, la_sd = float(la.mean()), float(la.std())
 z = (la - la_mu) / la_sd
 X = np.column_stack([z, z ** 2] + [df[c].astype(float).to_numpy() for c in BIN] +
-                    [(df.amount_src == s).to_numpy(float) for s in SRC] + [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS]).astype(np.float32)
+                    [(df.amount_src == s).to_numpy(float) for s in SRC] + [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS] + [df[c].astype(float).to_numpy() for c in DETAIL]).astype(np.float32)
 COURTS = sorted(df.court.unique()); cidx = df.court.map({c: i for i, c in enumerate(COURTS)}).to_numpy()
 C1 = np.eye(len(COURTS), dtype=np.float32)[cidx]
 y_reg = df.log_sent.to_numpy(np.float32); y_cls = df.pen_class.to_numpy(np.int64)
@@ -242,7 +243,7 @@ TIME_RESULT = {'MAE_days': float(mean_absolute_error(np.expm1(y_reg[te_t]), np.e
 
 # ---- 存檔 ----
 pd.DataFrame(results).T.to_csv(os.path.join(OUT, 'model_results.csv'), encoding='utf-8-sig')
-art = {'FEAT_NAMES': FEAT_NAMES, 'BIN': BIN, 'SRC': SRC, 'ECON': ECON, 'ITEMS': ITEMS, 'COURTS': COURTS, 'N_CORE': N_CORE, 'PAIRS': PAIRS,
+art = {'FEAT_NAMES': FEAT_NAMES, 'BIN': BIN, 'DETAIL': DETAIL, 'SRC': SRC, 'ECON': ECON, 'ITEMS': ITEMS, 'COURTS': COURTS, 'N_CORE': N_CORE, 'PAIRS': PAIRS,
        'la_mu': la_mu, 'la_sd': la_sd, 'mu': mu, 'sd': sd, 'tr': tr, 'va': va, 'te': te, 'results': results, 'P': P,
        'LIN': LIN, 'beta_i': beta_i, 'INTER_LAM': INTER_LAM, 'logit_i_coef': logit_i.coef_, 'logit_i_intercept': logit_i.intercept_,
        'BEST_HP': BEST_HP, 'ANN_SINGLE': ANN_SINGLE, 'ENS': ENS, 'TIME_RESULT': TIME_RESULT, 'ANN_NOCOURT': ANN_NOCOURT, 'LGB_HP': LGB_HP,

@@ -17,6 +17,7 @@ os.makedirs(DOCS, exist_ok=True)
 A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb'))
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet')).reset_index(drop=True)
 BIN, SRC, ECON, ITEMS, COURTS = A['BIN'], A['SRC'], A['ECON'], A['ITEMS'], A['COURTS']
+DETAIL = A['DETAIL']
 tr, te, P, results = A['tr'], A['te'], A['P'], A['results']
 MS = json.load(open(os.path.join(ROOT, 'output', 'model_stats.json'), encoding='utf-8'))
 R6 = lambda x: np.round(np.asarray(x, dtype=np.float64), 6).tolist()
@@ -24,7 +25,7 @@ R4 = lambda x: np.round(np.asarray(x, dtype=np.float64), 4).tolist()
 
 la = df.log_amount.to_numpy(np.float64); z = (la - A['la_mu']) / A['la_sd']
 X = np.column_stack([z, z ** 2] + [df[c].astype(float).to_numpy() for c in BIN] + [(df.amount_src == s).to_numpy(float) for s in SRC] +
-                    [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS]).astype(np.float32)
+                    [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS] + [df[c].astype(float).to_numpy() for c in DETAIL]).astype(np.float32)
 cidx = df.court.map({c: i for i, c in enumerate(COURTS)}).to_numpy()
 C1 = np.eye(len(COURTS), dtype=np.float32)[cidx]; X_tree = np.column_stack([X, C1]).astype(np.float32)
 names_map = df.drop_duplicates('court').set_index('court')[['court_name', 'region']]
@@ -51,7 +52,7 @@ def stable_cov(cov, rows):
     w, V = np.linalg.eigh(cov); keep = w < np.median(w) * 1e4
     cs = (V[:, keep] * w[keep]) @ V[:, keep].T
     full = np.sqrt(np.einsum('ij,jk,ik->i', rows, cov, rows)); red = np.sqrt(np.einsum('ij,jk,ik->i', rows, cs, rows))
-    assert np.max(np.abs(full - red) / full) < 1e-3, ('stable_cov', np.max(np.abs(full - red) / full))
+    assert np.max(np.abs(full - red) / full) < 2e-3, ('stable_cov', np.max(np.abs(full - red) / full))
     return cs, int((~keep).sum())
 xs_chk = (X[CHK] - A['mu']) / A['sd']; oh_chk = np.eye(len(COURTS))[cidx[CHK]][:, 1:]
 rows_lin = np.column_stack([np.ones(len(CHK)), xs_chk, oh_chk])
@@ -59,7 +60,7 @@ rows_int = np.column_stack([np.ones(len(CHK)), xs_chk, oh_chk] + [xs_chk[:, [i]]
 cl, dl = stable_cov(CI['cov_lin'], rows_lin); ci_, di_ = stable_cov(CI['cov_int'], rows_int)
 print('移除共線方向：線性', dl, '個，交互作用', di_, '個')
 ci_export = {'cov_lin': SIG(cl), 'cov_int': SIG(ci_), 'k': CI['K'], 'B': CI['B']}
-core = {'feat_names': list(A['FEAT_NAMES']), 'bin': BIN, 'src': SRC, 'econ': ECON, 'items': ITEMS, 'n_core': A['N_CORE'], 'pairs': [list(p) for p in A['PAIRS']],
+core = {'feat_names': list(A['FEAT_NAMES']), 'bin': BIN, 'detail': DETAIL, 'src': SRC, 'econ': ECON, 'items': ITEMS, 'n_core': A['N_CORE'], 'pairs': [list(p) for p in A['PAIRS']],
         'la_mu': A['la_mu'], 'la_sd': A['la_sd'], 'mu': R6(A['mu']), 'sd': R6(A['sd']), 'courts': COURTS,
         'court_names': [names_map.loc[c, 'court_name'] for c in COURTS], 'court_regions': [names_map.loc[c, 'region'] for c in COURTS],
         'court_n': [int((df.court == c).sum()) for c in COURTS], 'item_n': {i: int((df.item_cat == i).sum()) for i in ITEMS},

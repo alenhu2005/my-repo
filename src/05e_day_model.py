@@ -26,11 +26,12 @@ A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb'))
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet')).reset_index(drop=True)
 tr, va, te, P = A['tr'], A['va'], A['te'], A['P']
 BIN, SRC, ECON, ITEMS, COURTS = A['BIN'], A['SRC'], A['ECON'], A['ITEMS'], A['COURTS']
+DETAIL = A['DETAIL']
 
 # ---- 與 05 相同的特徵（不含判決年度）----
 la = df.log_amount.to_numpy(np.float64); z = (la - A['la_mu']) / A['la_sd']
 X = np.column_stack([z, z ** 2] + [df[c].astype(float).to_numpy() for c in BIN] + [(df.amount_src == s).to_numpy(float) for s in SRC] +
-                    [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS]).astype(np.float32)
+                    [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS] + [df[c].astype(float).to_numpy() for c in DETAIL]).astype(np.float32)
 Xs = ((X - A['mu']) / A['sd']).astype(np.float32)
 cidx = df.court.map({c: i for i, c in enumerate(COURTS)}).to_numpy()
 X_tree = np.column_stack([X, np.eye(len(COURTS), dtype=np.float32)[cidx]]).astype(np.float32)

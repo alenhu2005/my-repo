@@ -145,6 +145,11 @@ const CODE = {
     '全文出現「構成累犯、論以累犯」等肯定說法',
     '否定說法：「不構成累犯」「累犯……云云」「未主張累犯」等',
     '主文有累犯，或「有肯定說法而且沒有否定說法」，才算累犯'], '避免把「不構成累犯」誤判成累犯']],
+  '案件細節：再多 12 個「是／否」欄位': [['程式碼：案件細節與防止偷看答案', 'detail', [
+    'SENT_WORDS：會透露判決結果的字眼（易科、易服、處拘役、第 41／42 條……）',
+    '接續犯：同一個機會連續多次下手',
+    '撿拾回收物：回收、資源、廢棄、撿拾',
+    '只保留不含這些字眼的句子，再從中找案件細節']]],
   '排除條件：清洗漏斗': [['程式碼：一步一步排除', 'funnel', [
     'step() 是共用函式：給它名稱與條件，就留下符合的資料',
     'df[mask] 只保留條件為 True 的列，並記下刪了幾筆（漏斗圖的數字）',
@@ -302,7 +307,7 @@ function card(s, x, y, w, h, title, text, num, tfs = 14) {
 }
 function table(s, headRow, rows, x, y, w, colW, fs = 14, rowH = 0.38) {
   const hdr = headRow.map(t => ({ text: String(t), options: { bold: true, color: 'FFFFFF', fill: { color: HEX.dk2 }, align: 'center', valign: 'middle' } }));
-  const body = rows.map((r, ri) => r.map((t, ci) => ({ text: String(t), options: { color: HEX.dk1, fill: { color: ri % 2 ? HEX.lt2 : 'FFFFFF' }, align: ci === 0 || String(t).length > 12 ? 'left' : 'center', valign: 'middle' } })));   // 長句靠左、短的數值置中
+  const body = rows.map((r, ri) => r.map((t, ci) => ({ text: String(t), options: { color: HEX.dk1, fill: { color: ri % 2 ? HEX.lt2 : 'FFFFFF' }, align: ci === 0 || String(t).length > 12 || headRow.includes('意思') ? 'left' : 'center', valign: 'middle' } })));   // 長句靠左、短的數值置中
   s.addTable([hdr, ...body], { x, y, w, colW, fontSize: fs, fontFace: FONT, border: { type: 'solid', pt: 0.5, color: 'D0D6E0' }, margin: 0.06, rowH });
 }
 // 流程：編號方塊＋箭頭
@@ -532,6 +537,13 @@ table(s, ['類別', '欄位（1 = 是，0 = 否）'], [['前科', '累犯、依�
 plainBox(s, 8.5, 1.45, 4.23, 2.9, '每個旗標都用一組關鍵字規則判斷。例如判決寫「坦承犯行」，坦承欄就填 1。');
 techBox(s, MX, 4.95, CW, 1.75, ['**否定語境規則**：「累犯」可能出現在「檢察官主張累犯，但本院認為不構成」，這時不能算累犯，所以要檢查前後文的否定詞', '經濟狀況（貧困／勉持／小康以上／未載明）與 10 類竊取標的，也用相同方式抽取'], 14);
 
+s = content('案件細節：再多 12 個「是／否」欄位');
+table(s, ['類別', '欄位（1 = 是，0 = 否）'], [['前案細節', '前案曾入監執行、前案曾合併執行、有其他罪前案（酒駕、毒品等）、與毒品有關'], ['行竊方式', '接續多次下手、偷了多樣東西、徒手、使用工具、撿拾回收物'], ['時間地點', '夜間或凌晨、在住處內、停車場／路邊']],
+  MX, 1.45, 7.6, [1.7, 5.9], 15, 0.62);
+plainBox(s, 8.5, 1.45, 4.23, 2.9, '分析判決文字時發現，還有一些細節會讓刑度變重或變輕，例如「接續多次下手」比預測重，「撿拾回收物」比預測輕。把它們也整理成欄位，預測時就能多問使用者幾個問題。', 14);
+techBox(s, MX, 4.25, CW, 2.45, ['**防止偷看答案**：只在刪除主文，以及刪除提到刑度、易科罰金、易服勞役、緩刑、沒收、刑法第 41／42／74 條的句子之後的本文中尋找', '**竊盜前科規則放寬**：原本會漏掉「前有 18 次因竊盜」這類寫法，現在一併補抓', '這 12 個欄位放在特徵的最後，不參與兩兩交互作用，避免網頁模型檔案過大'], 14);
+note(s, '這一頁回應「資料給得越細，模型能不能越準」：先從判決文字找出有影響的細節，再變成可以讓使用者勾選的欄位。');
+
 s = content('排除條件：清洗漏斗');
 s.addChart(pres.charts.BAR, [{ name: '剩餘筆數', labels: funnel.map(f => f.step), values: funnel.map(f => Number(f.after)) }], {
   x: MX, y: 1.35, w: 7.4, h: 5.5, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [HEX.accent2], showValue: true, dataLabelPosition: 'outEnd',
@@ -572,10 +584,10 @@ note(s, '這是用司法院系統做的外部驗證：同樣條件下，刑種�
 // =====================================================================
 section('建模準備', '把表格整理成模型看得懂的數字');
 s = content('模型的輸入與輸出');
-plainBox(s, MX, 1.45, 5.3, 5.25, '模型就像一個函數：給它「案件條件」（輸入），它算出「刑度」（輸出）。\n\n輸入的每一個欄位叫做「特徵」。本研究一共有 35 個特徵，再加上「哪一個法院」。\n\n輸出有兩個：刑度幾天（數字），以及判哪一種刑（三選一）。');
-table(s, ['特徵', '內容', '個數'], [['竊取金額', 'log 金額、log 金額的平方', '2'], ['情狀旗標', '累犯、坦承、和解……', '16'], ['金額來源', '總額／各項加總／沒收金額', '3'], ['經濟狀況', '貧困／勉持／小康以上／未載明', '4'], ['竊取標的', '機車、腳踏車、手機、食品……', '10'], ['審理法院', '22 所地方法院', '1']],
-  6.2, 1.45, 6.53, [1.6, 3.93, 1.0], 15, 0.55);
-para(s, '**不使用判決年度**：預測的是「未來」的案件，年度只會讓模型記住過去某一年的平均。', 6.2, 5.6, 6.53, 1.0, 14);
+plainBox(s, MX, 1.45, 5.3, 5.25, '模型就像一個函數：給它「案件條件」（輸入），它算出「刑度」（輸出）。\n\n輸入的每一個欄位叫做「特徵」。本研究一共有 47 個特徵，再加上「哪一個法院」。\n\n輸出有兩個：刑度幾天（數字），以及判哪一種刑（三選一）。');
+table(s, ['特徵', '內容', '個數'], [['竊取金額', 'log 金額、log 金額的平方', '2'], ['情狀旗標', '累犯、坦承、和解……', '16'], ['金額來源', '總額／各項加總／沒收金額', '3'], ['經濟狀況', '貧困／勉持／小康以上／未載明', '4'], ['竊取標的', '機車、腳踏車、手機、食品……', '10'], ['案件細節', '前案入監、接續犯、徒手、夜間……', '12'], ['審理法院', '22 所地方法院', '1']],
+  6.2, 1.45, 6.53, [1.6, 3.93, 1.0], 15, 0.5);
+para(s, '**不使用判決年度**：預測的是「未來」的案件，年度只會讓模型記住過去某一年的平均。', 6.2, 5.95, 6.53, 0.8, 14);
 
 s = content('對數轉換：把「差很多倍」變成「差幾格」');
 img(s, 'fig26_log_transform.png', MX, 1.35, 7.0, 4.4, '對數轉換前後');
@@ -738,8 +750,8 @@ s = content('為什麼完全猜中天數最多只有兩成多？');
   const ex2 = SC.example, dd = ex2.days.slice(0, 10);
   s.addChart(pres.charts.BAR, [{ name: '件數', labels: dd.map(([d]) => `${d}日`), values: dd.map(([, n]) => n) }], {
     x: MX, y: 1.35, w: 6.6, h: 4.0, barDir: 'col', chartColors: [HEX.accent2], showValue: true, dataLabelPosition: 'outEnd', valAxisHidden: true, valGridLine: { style: 'none' },
-    showLegend: false, showTitle: true, title: `${ex2.court}地院 ${ex2.n} 件「條件完全相同」的案件，各判幾天`, ...CHART });
-  plainBox(s, 7.5, 1.4, 5.23, 3.95, `這 ${ex2.n} 件案子在資料裡條件完全一樣：同一個法院、偷 500 元以下、已發還、坦承、簡易程序。\n法官卻判了 ${ex2.days.length} 種不同的天數，最常見的 ${ex2.days[0][0]} 日也只占 ${pct(ex2.days[0][1] / ex2.n, 0)}。`, 14);
+    showLegend: false, showTitle: true, title: `${ex2.court}地院 ${ex2.n} 件「資料欄位條件相同」的案件，各判幾天`, ...CHART });
+  plainBox(s, 7.5, 1.4, 5.23, 3.95, `這 ${ex2.n} 件案子在資料欄位上條件相同：同一個法院、偷 500 元以下、已發還、坦承、簡易程序（金額仍有高低）。\n法官卻判了 ${ex2.days.length} 種不同的天數，最常見的 ${ex2.days[0][0]} 日也只占 ${pct(ex2.days[0][1] / ex2.n, 0)}。`, 14);
   techBox(s, MX, 5.55, CW, 1.15, [`${SC.n_groups} 組條件相同的案件平均：就算每次都猜該組最常見的天數，也只能猜中約 ${pct(SC.top_share, 0)}。M6 的 ${pct(M6r.test)} 已接近這個上限；額外知道承辦法官也只到 ${pct(DY.judge_ceiling_acc)}`], 13);
 }
 
@@ -791,6 +803,27 @@ s = content('置換重要度：哪個條件最影響預測？');
 img(s, 'fig13_feature_importance.png', MX, 1.35, 7.4, 5.35, '置換重要度');
 plainBox(s, 8.3, 1.4, 4.43, 2.9, '把某一欄資料「打亂順序」，讓模型看不到真正的資訊，再看誤差增加多少。誤差增加越多，代表這個條件越重要。', 14);
 bullets(s, ['**竊取金額**最重要，遠超過其他條件', '其次：竊盜前科、和解／賠償、審理法院、累犯', '**經濟狀況、無業**幾乎沒有影響', 'ANN 與 LightGBM 的排序一致'], 8.3, 4.5, 4.43, 2.2, 14);
+
+s = content('資訊越細，預測越準嗎？');
+{
+  const G = L.DG.rows, av = G.filter(r => r.kind === 'available'), lab_ = av.map((r, i) => r.stage.replace('＋', '+').replace('、標的、金額來源', '等'));
+  s.addChart(pres.charts.BAR, [{ name: 'MAE', labels: lab_, values: av.map(r => r.MAE_days) }], { x: MX, y: 1.35, w: 6.0, h: 3.6, barDir: 'col', chartColors: [HEX.accent2],
+    showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0.00', valAxisHidden: true, valGridLine: { style: 'none' }, showLegend: false, showTitle: true, title: '平均誤差 MAE（日，越低越好）', valAxisMinVal: 0, ...CHART, catAxisLabelFontSize: 10 });
+  s.addChart(pres.charts.BAR, [{ name: '刑種準確率', labels: lab_, values: av.map(r => r.ACC * 100) }], { x: 6.73, y: 1.35, w: 6.0, h: 3.6, barDir: 'col', chartColors: [HEX.accent5],
+    showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0.0"%"', valAxisHidden: true, valGridLine: { style: 'none' }, showLegend: false, showTitle: true, title: '刑種準確率（%，越高越好）', valAxisMinVal: 50, ...CHART, catAxisLabelFontSize: 10 });
+  plainBox(s, MX, 5.1, 5.9, 1.6, `會！但進步越來越小：加入 16 項情狀的進步最大，最後加入 12 項案件細節，誤差只再少 ${n2(av[av.length - 2].MAE_days - av[av.length - 1].MAE_days)} 日。`, 14);
+  techBox(s, 6.8, 5.1, 5.93, 1.6, ['同一組 LightGBM 設定、同一份資料切分，每次只多加一層資訊', `對照：額外知道承辦法官，刑種準確率可到 ${pct(G.find(r => r.kind === 'hindsight').ACC)}，但判決前無法得知`], 13);
+}
+
+s = content('小心「資料洩漏」：模型偷看答案');
+{
+  const lk = L.DG.rows.find(r => r.kind === 'leak'), last = L.DG.rows.filter(r => r.kind === 'available').slice(-1)[0];
+  stat(s, MX, 1.45, 3.8, pct(last.ACC, 1), '只用預測時拿得到的資訊', HEX.accent2);
+  stat(s, MX, 3.1, 3.8, pct(lk.ACC, 1), '再加入判決文字：看起來更準了？', HEX.accent4);
+  plainBox(s, 4.65, 1.45, 8.08, 3.1, '把判決文字也交給模型，準確率看起來提高了。但逐字檢查發現，文字裡混有「易科罰金之折算」「易服勞役」這種只有判決出爐後才會寫的句子，還有法官、書記官的姓名。\n這就像考試時偷看到答案：分數變高，但遇到真正的新案件就不管用。', 14);
+  techBox(s, MX, 4.8, CW, 1.9, ['資料洩漏（data leakage）：訓練用的資料中含有「預測當下拿不到」或「直接透露答案」的資訊', '檢查方法：找出和預測誤差最相關的字詞，發現多是刑度用語與人名', '處理：判決文字不放進模型；12 項案件細節只從刪除刑度句子後的本文抽取'], 14);
+  note(s, '這頁很重要：資料科學最常見的陷阱之一。成績太好時，要先懷疑是不是偷看到了答案。');
+}
 
 s = content('為什麼刑種準確率只有六成多？');
 stat(s, MX, 1.45, 3.8, pct(R[bestA].ACC, 1), `目前最好的刑種準確率（${short(bestA)}）`, HEX.accent2);
@@ -903,7 +936,7 @@ s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.35, y: 1.3, w: 4.38, h: 5.4, fi
 s.addImage({ path: path.join(FIG, 'qr_web.png'), x: 9.34, y: 1.5, w: 2.4, h: 2.4, altText: '量刑預測器網址 QR code', objectName: 'qr-web', hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } });
 s.addText('手機掃描，立即試用', { x: 8.5, y: 3.95, w: 4.08, h: 0.35, fontSize: 13, color: HEX.accent3, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
 s.addText([{ text: WEB_URL, options: { hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' } } }], { x: 8.5, y: 4.3, w: 4.08, h: 0.4, fontSize: 14, bold: true, color: HEX.accent2, align: 'center', isTextBox: true, margin: 0, fontFace: FONT });
-bullets(s, ['用滑桿調整金額，勾選各種情況', '5 種模型的預測＋95% 信賴區間', '最可能判幾天（M6）', '可疊加實際判決散點比較'], 8.55, 4.85, 4.0, 1.8, 13);
+bullets(s, ['用滑桿調整金額，勾選 16 項情狀與 12 項案件細節', '5 種模型的預測＋95% 信賴區間', '最可能判幾天（M6）', '可疊加實際判決散點比較'], 8.55, 4.85, 4.0, 1.8, 13);
 note(s, '現場可以請台下掃 QR code，或直接示範：把金額從 1 千拉到 1 萬、勾選累犯、切換法院，看預測怎麼變。');
 
 s = content('網頁怎麼運作？');
@@ -919,7 +952,7 @@ s = content('結論');
 card(s, MX, 1.35, 5.95, 2.55, '1. 金額與刑度', `金額加倍，刑度約增加 ${n0(S.amount_double_effect_pct)}%；前科、累犯讓刑度變重最多，和解可以變輕；經濟狀況控制其他條件後幾乎沒有影響。`, null, 15);
 card(s, 6.78, 1.35, 5.95, 2.55, '2. 時間趨勢', `判決量逐年增加；控制案件條件後，刑度略為變輕（2025 年約 ${sgn(S.year_table['2025'].adj_pct)}%）；多數法院的輕重風格每年一致。`, null, 15);
 card(s, MX, 4.1, 5.95, 2.6, '3. 偷同樣金額，各地院不一樣', `${nSig}/${kwBins.length} 個金額區間差異顯著，控制案件條件後仍然顯著；${D.strict.court_name}較重、${D.lenient.court_name}較輕；法官之間的差異更大。`, null, 15);
-card(s, 6.78, 4.1, 5.95, 2.6, '4. 模型預測', `最好的模型平均誤差約 ${n0(R[bestM].MAE_days)} 日、刑種準確率約 ${pct(R[bestA].ACC, 0)}；ANN 比線性迴歸略準。準確率的瓶頸在資料，完全猜中天數的上限約 ${pct(SC.top_share, 0)}。`, null, 15);
+card(s, 6.78, 4.1, 5.95, 2.6, '4. 模型預測', `最好的模型平均誤差約 ${n0(R[bestM].MAE_days)} 日、刑種準確率約 ${pct(R[bestA].ACC, 0)}；ANN 比線性迴歸略準。準確率的瓶頸在資料，完全猜中天數的上限約 ${pct(SC.top_share, 0)}（粗估）。`, null, 15);
 
 s = content('研究限制與未來方向');
 head(s, '研究限制', MX, 1.4, 5.9);
@@ -936,8 +969,8 @@ table(s, ['名詞', '意思'], [
 s = content('名詞小辭典（二）模型與統計');
 table(s, ['名詞', '意思'], [
   ['特徵', '模型的輸入欄位，例如金額、是否累犯'], ['MAE', '平均每件猜錯幾天'], ['過度擬合', '模型背答案：練習題很準，新題目不準'], ['梯度下降', '每次往誤差下降最快的方向走一小步'],
-  ['超參數', '訓練前由人設定的選項，例如層數、學習率'], ['集成', '多個模型的預測取平均'], ['p 值', '差距只是巧合的機率；小於 0.05 稱為顯著'], ['信賴區間', '真正數值可能落在的範圍'],
-], MX, 1.45, CW, [2.6, 9.53], 15, 0.6);
+  ['超參數', '訓練前由人設定的選項，例如層數、學習率'], ['集成', '多個模型的預測取平均'], ['資料洩漏', '模型在訓練時偷看到答案，成績虛高'], ['p 值', '差距只是巧合的機率；小於 0.05 稱為顯著'], ['信賴區間', '真正數值可能落在的範圍'],
+], MX, 1.45, CW, [2.6, 9.53], 15, 0.53);
 
 flushCode();
 s = pres.addSlide({ masterName: 'SECTION', sectionTitle: secName });

@@ -14,7 +14,7 @@ fig, ax = plt.subplots(figsize=(13, 4.2)); ax.set_xlim(0, 13); ax.set_ylim(0, 4.
 steps = [('① 資料蒐集', '司法院裁判書系統\n22 地院 × 95 個月\n逐月查詢下載全文', '#dbeafd'),
          ('② 欄位抽取', 'Regex 解析主文/事實\n國字數字→阿拉伯數字\n刑度統一換算為「日」', '#dbeafd'),
          ('③ 資料清洗', '排除加重竊盜、未遂\n數罪併罰、多名被告\n舊法案件、極端值', '#dbeafd'),
-         ('④ 特徵工程', 'NumPy：log 金額、標準化\n16 項情狀、經濟、標的\n法院索引', '#fde3d4'),
+         ('④ 特徵工程', 'NumPy：log 金額、標準化\n16 項情狀、12 項細節\n經濟、標的、法院索引', '#fde3d4'),
          ('⑤ 模型訓練', '線性／交互作用迴歸\nLightGBM、PyTorch ANN\n綜合集成、天數分類', '#fde3d4'),
          ('⑥ 分析與比較', '測試集評估\n法院固定效果\n同金額反事實模擬', '#d3f3ea')]
 for i, (t, d, c) in enumerate(steps):
@@ -27,7 +27,7 @@ save(fig, 'fig00_pipeline.png')
 
 # ---- ANN 架構圖 ----
 fig, ax = plt.subplots(figsize=(13, 5.2)); ax.set_xlim(0, 13); ax.set_ylim(0, 5.2); ax.axis('off')
-box(ax, 1.45, 3.6, 2.6, 0.95, '案件特徵 x（35 維）\nlog 金額、16 項情狀、\n經濟狀況、竊取標的…', '#dbeafd', fs=9.2)
+box(ax, 1.45, 3.6, 2.6, 0.95, '案件特徵 x（47 維）\nlog 金額、16 項情狀、\n12 項案件細節、標的…', '#dbeafd', fs=9.2)
 box(ax, 1.45, 1.6, 2.6, 0.95, '法院代碼 c\n→ Embedding(22, d)', '#fde3d4', fs=9.5)
 box(ax, 3.9, 2.6, 1.3, 3.6, 'Concat\n串接', '#eeeeee', fs=10.5, bold=True)
 for y in [3.6, 1.6]: arrow(ax, 2.77, y, 3.22, 2.6 + (y - 2.6) * 0.6)

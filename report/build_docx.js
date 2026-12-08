@@ -239,7 +239,7 @@ add(B('下載時以合理的連線數存取，並在中斷後續傳，避免對�
 // ===== 第四章 =====
 const PRE = JSON.parse(fs.readFileSync(path.join(L.OUT, 'preprocess.json'), 'utf8'));
 const VAL = JSON.parse(fs.readFileSync(path.join(L.OUT, 'system_validation.json'), 'utf8'));
-require('./ch4')({ add, H1, H2, H3, P, B, N, CODE, TABLE, FIGURE, NOTE, AlignmentType, S, funnel, n0, n1, n2, n3, pct, D, qa, PRE, shareStr, VAL, NAMED });
+require('./ch4')({ add, H1, H2, H3, P, B, N, CODE, TABLE, FIGURE, NOTE, AlignmentType, S, DG: L.DG, funnel, n0, n1, n2, n3, pct, D, qa, PRE, shareStr, VAL, NAMED });
 
 // ===== 第五、六章 =====
 require('./ch56')({ add, H1, H2, H3, P, B, N, CODE, TABLE, FIGURE, NOTE, AlignmentType, S, E, M, D, L, n0, n1, n2, n3, pct, sgn, pfmt });
@@ -368,7 +368,7 @@ add(H2('9.1 研究問題的回答'));
 add(N(`**竊取金額與刑度的關係**：兩者高度正相關，金額加倍時刑度約增加 ${n1(S.amount_double_effect_pct)}%，且金額越高，判有期徒刑的比例越高。但金額並非唯一因素，前科、累犯、和解、贓物發還等情狀同樣重要，其中竊盜前科與累犯的加重效果最大。`, 'num4'));
 add(N(`**全國與區域趨勢**：${yrs[0]}～${yL} 年間，竊盜判決量逐年增加；平均刑度由 ${n1(yt[yrs[0]].mean)} 日變為 ${n1(yt[yL].mean)} 日，控制案件特徵後約 ${sgn(yt[yL].adj_pct)}%，整體略為趨輕。各區域之間存在顯著差異；${CYS.n_stable}/${CYS.n_courts} 所法院每年的相對輕重方向一致，但花蓮、桃園等院近年明顯轉重。`, 'num4'));
 add(N(`**偷同樣金額，各地院是否判得不同**：是。不論是同金額區間直接比較、迴歸模型、ANN 模擬或法院固定效果，都顯示法院之間存在統計上顯著的差異；${D.strict.court_name}地院相對較重、${D.lenient.court_name}地院相對較輕。不過差異多為同一刑種內數天至數十天的落差，以及罰金／拘役的選擇偏好。`, 'num4'));
-add(N(`**ANN 預測與其他模型比較**：比較 5 個模型後，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 比線性迴歸少 ${n2(C.mae_diff)} 日誤差（${ciExcl0 ? '顯著' : '不顯著'}），但兩者預測相關係數 ${n3(C.r_pred)}。各模型準確率都在六成多，瓶頸在於判決書未記載的資訊：額外知道承辦法官，準確率即可升至 ${pct(M.judge_ceiling.ACC)}。日數準確率（±10 日或 ±50%）約七成；完全猜中天數最難，天數分類模型 M6 為 ${pct(L.DY.acc['M6 天數分類模型'].test)}，而條件完全相同的案件，法官判的天數本身就不同，上限約 ${pct(L.DY.same_case.top_share, 0)}。`, 'num4'));
+add(N(`**ANN 預測與其他模型比較**：比較 5 個模型後，刑度預測最準的是 ${bestMAE.replace(/^M\d+ /, '')}（MAE ${n2(RR[bestMAE].MAE_days)} 日），刑種最準的是 ${bestACC.replace(/^M\d+ /, '')}（${pct(RR[bestACC].ACC)}）。${D.ann.replace(/^M\d+ /, '')} 比線性迴歸少 ${n2(C.mae_diff)} 日誤差（${ciExcl0 ? '顯著' : '不顯著'}），但兩者預測相關係數 ${n3(C.r_pred)}。各模型準確率都在六成多，瓶頸在於判決書未記載的資訊：額外知道承辦法官，準確率即可升至 ${pct(M.judge_ceiling.ACC)}。日數準確率（±10 日或 ±50%）約七成；完全猜中天數最難，天數分類模型 M6 為 ${pct(L.DY.acc['M6 天數分類模型'].test)}，而資料欄位條件相同的案件，法官判的天數本身就不同，上限約 ${pct(L.DY.same_case.top_share, 0)}。`, 'num4'));
 add(N(`**緩刑**：緩刑幾乎只給無前科的被告（無前科且已和解者 ${pct(E.probation.rate_by_profile['無前科＋已和解'], 0)} 拿到緩刑），與宣告刑種無關；控制其他因素後，有期徒刑反而略難拿到緩刑，因此「判有期徒刑比較划算」並不成立。`, 'num4'));
 add(N(`**經濟狀況**：判決記載的經濟狀況與刑度的關聯很小；控制前科、累犯等因素後，偷同樣金額時，不同經濟狀況的被告刑度相差不到 ${n0(Math.max(Math.abs(E.econ.effects['貧困'].pct), Math.abs(E.econ.effects['勉持'].pct)) + 1)}%。`, 'num4'));
 add(H2('9.2 研究限制'));
@@ -397,6 +397,7 @@ add(TABLE(['檔案', '功能', '主要套件'], [
   ['src/04b_extra.py', '同金額比較、速查表、情狀效果、標的、法官分析', 'statsmodels、SciPy'],
   ['src/05_model.py', 'M1～M5 的訓練與調參（NumPy 線性／交互作用迴歸、LightGBM、PyTorch ANN 集成、綜合集成）', 'NumPy、scikit-learn、LightGBM、PyTorch'],
   ['src/05e_day_model.py', 'M6 天數分類模型、各誤差範圍的日數準確率、相同條件案件的上限分析', 'LightGBM、PyTorch'],
+  ['src/05f_detail_gain.py', '逐層加入資訊，比較預測準確率（含資料洩漏對照）', 'LightGBM、scikit-learn'],
   ['src/05b_model_figs.py', '模型比較圖、迴歸 vs ANN、法院反事實模擬、置換重要度、法官上限實驗', 'PyTorch、LightGBM、SciPy'],
   ['src/05c_export_web.py', '匯出網頁版模型參數（JSON）', 'NumPy'],
   ['src/05d_ci.py', '網頁版平均刑度 95% 信賴區間（解析解＋bootstrap）', 'NumPy、LightGBM、PyTorch'],
@@ -415,7 +416,7 @@ add(TABLE(['欄位', '說明'], [
   ['date / year', '判決日期、年度'], ['pen_type / pen_class', '宣告刑種類（罰金=0、拘役=1、有期徒刑=2）'],
   ['prison_m / detention_d / fine', '有期徒刑月數、拘役日數、罰金金額'], ['sent_days / log_sent', '統一換算之刑度日數、log(1+日數)'],
   ['amount / log_amount / amount_src', '竊取金額、log10 金額、金額來源（total/items/main_gain）'], ['probation', '是否宣告緩刑'],
-  ['recidivist … unemployed', '16 個情狀旗標（見第四章 4.10 節）'], ['econ', '經濟狀況（貧困／勉持／小康以上／未載明）'], ['item_cat', '竊取標的分類（10 類）'], ['judge_id', '承辦法官匿名代碼（SHA-1 雜湊）'],
+  ['recidivist … unemployed', '16 個情狀旗標（見第四章 4.10 節）'], ['prior_exec … drug', '12 個案件細節（見第四章 4.10 節）'], ['econ', '經濟狀況（貧困／勉持／小康以上／未載明）'], ['item_cat', '竊取標的分類（10 類）'], ['judge_id', '承辦法官匿名代碼（SHA-1 雜湊）'],
 ], [2, 4.5], '分析資料欄位', { size: 18, align: [AlignmentType.LEFT, AlignmentType.LEFT] }));
 add(H2('附錄 D　法官量刑偏離一覽（承辦 30 件以上）'));
 add(P(`依調整後偏離由輕到重排序，共 ${n0(jt.length)} 位法官。偏離經經驗貝氏收縮，括號內為 95% 可信區間。${NAMED ? '' : '法官以匿名代碼表示。'}`, { run: { size: 20 } }));

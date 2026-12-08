@@ -42,6 +42,30 @@ ECON_PAT = '|'.join(sorted(ECON_MAP, key=len, reverse=True))
 AMT = r'(?:新臺幣|新台幣|台幣|臺幣|NT\$)?(?:[（(]下同[)）])?(?:約|約為|共|計|合計)?(%s)\s*元' % NUM_RE
 
 
+# 案件細節旗標只在「去掉主文、刑度與適用法條句子」的本文中找，避免用到判決結果本身（資料洩漏）
+SENT_WORDS = re.compile(r'易科|易服|折算|處罰金|處拘役|處有期徒刑|緩刑|量處|諭知|宣告|沒收|追徵|第4[12]條|第74條|如主文')
+PRIOR_THEFT2 = r'(?:前因|曾因|前有|前於)[^。]{0,40}竊盜|竊盜[^。]{0,25}(?:前科|前案|案件[^。]{0,10}(?:判|執行))'
+DETAIL = {   # 欄位: 規則（12 個「案件細節」，使用者在預測時可以回答）
+    'prior_exec':  r'執行完畢|入監執行|徒刑執行|假釋',
+    'prior_merge': r'定應執行|應執行有期徒刑',
+    'prior_other': r'(?:前因|曾因)[^。]{0,15}(?:公共危險|毒品|詐欺|傷害|侵占|妨害)',
+    'continuous':  r'接續',
+    'multi_items': r'如附表|附表所示|附表編號',
+    'bare_hand':   r'徒手',
+    'tool':        r'剪刀|鉗|螺絲起子|破壞剪|萬能鑰匙|鑰匙開啟|工具',
+    'recycle':     r'回收|資源|廢棄|撿拾',
+    'night':       r'凌晨|深夜|夜間|(?<!\d)[0-5]時[0-9]{0,2}分許',
+    'residence':   r'住處|住宅|宿舍|房間|屋內',
+    'parking':     r'停車場|路旁|路邊|騎樓',
+    'drug':        r'毒品|施用',
+}
+
+
+def body_without_sentence(t, main_end):
+    """主文之後的本文，刪除提到刑度、執行方式或適用條文的句子"""
+    return '。'.join(x for x in t[main_end:].split('。') if not SENT_WORDS.search(x))
+
+
 def split_main(t):
     """取出「主文」段落"""
     m = re.search(r'主\s*文', t)
@@ -233,6 +257,12 @@ def parse_doc(court, d):
         if lv:
             rec['econ'] = ECON_MAP[lv.group(1) if lv.re.groups else lv.group(0)]; break
     rec['unemployed'] = bool(re.search(r'無業|待業|失業|目前無工作|現無工作|無固定工作', t))
+    # ---- 案件細節（只看去掉刑度句子的本文） ----
+    mm = re.search(r'主\s*文', t)
+    body = body_without_sentence(t, mm.end() if mm else 0)
+    rec['prior_theft'] = rec['prior_theft'] or bool(re.search(PRIOR_THEFT2, body))   # 補抓「前有18次因竊盜」等寫法
+    for k, pat in DETAIL.items():
+        rec[k] = bool(re.search(pat, body))
     # ---- 金額 ----
     amt, how = extract_amount(t)
     rec['amount'] = amt; rec['amount_src'] = how

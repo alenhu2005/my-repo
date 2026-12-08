@@ -23,6 +23,7 @@ SPECS = {
     'amount':     ('src/02_parse.py', [("t = re.sub(r'附錄", 13)], ["re.sub(r'附錄", 're.finditer(r\'(%s|%s|%s)', 'if re.search(BAD_CTX, pre)', 'totals.append(v)', 'items.append(v)']),
     'amount2':    ('src/02_parse.py', [('    if totals:', 14)], ['return max(totals', 'sum(sorted(set(items)))), \'items\'', "犯罪所得"]),
     'recid':      ('src/02_parse.py', [("rec['recid_main'] = '累犯' in", 6)], ["rec['recid_main']", 'pos = bool(', 'neg = bool(', "rec['recidivist'] ="]),
+    'detail':     ('src/02_parse.py', [('SENT_WORDS = re.compile', 1), ('DETAIL = {', 14), ('def body_without_sentence', 3)], ['SENT_WORDS = re.compile', "'continuous':", "'recycle':", "return '。'.join"]),
     'funnel':     ('src/03_clean.py', [('def step(name, mask', 6), ("step('排除加重竊盜'", 9)], ['def step(', 'df = df[mask]', "step('排除加重竊盜'", "step('單一被告單一罪'", "step('適用新法：未依舊法'"]),
     'convert':    ('src/03_clean.py', [('# 統一刑度', 14)], ['rate = df.conv_rate', 'df.prison_m * 30', 'quantile(0.995)', "np.log10(df.amount)", 'np.log1p(df.sent_days)']),
     'features':   ('src/05_model.py', [('la = df.log_amount.to_numpy', 8)], ['la_mu, la_sd =', 'z = (la - la_mu)', '(df.econ == e)', 'C1 = np.eye']),

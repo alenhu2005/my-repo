@@ -10,6 +10,7 @@ python3 05_model.py
 python3 05b_model_figs.py
 python3 05d_ci.py
 python3 05e_day_model.py
+python3 05f_detail_gain.py
 python3 05c_export_web.py
 python3 06_diagrams.py
 python3 07_preprocess.py

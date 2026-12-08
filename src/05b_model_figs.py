@@ -19,6 +19,7 @@ A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb'))
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet')).reset_index(drop=True)
 results, P = A['results'], A['P']; tr, va, te = A['tr'], A['va'], A['te']
 BIN, SRC, ECON, ITEMS, COURTS, FEAT_NAMES = A['BIN'], A['SRC'], A['ECON'], A['ITEMS'], A['COURTS'], A['FEAT_NAMES']
+DETAIL = A['DETAIL']
 y_reg = df.log_sent.to_numpy(np.float32); y_cls = df.pen_class.to_numpy(np.int64)
 cidx = df.court.map({c: i for i, c in enumerate(COURTS)}).to_numpy()
 
@@ -27,7 +28,7 @@ def build_X(d, log_amount=None):
     la = d.log_amount.to_numpy(np.float64) if log_amount is None else log_amount
     z = (la - A['la_mu']) / A['la_sd']
     return np.column_stack([z, z ** 2] + [d[c].astype(float).to_numpy() for c in BIN] + [(d.amount_src == s).to_numpy(float) for s in SRC] +
-                           [(d.econ == e).to_numpy(float) for e in ECON] + [(d.item_cat == i).to_numpy(float) for i in ITEMS]).astype(np.float32)
+                           [(d.econ == e).to_numpy(float) for e in ECON] + [(d.item_cat == i).to_numpy(float) for i in ITEMS] + [d[c].astype(float).to_numpy() for c in DETAIL]).astype(np.float32)
 X = build_X(df); mu, sd = A['mu'], A['sd']; Xs = ((X - mu) / sd).astype(np.float32)
 C1 = np.eye(len(COURTS), dtype=np.float32)[cidx]
 names_map = df.drop_duplicates('court').set_index('court')[['court_name', 'region']]
@@ -236,7 +237,7 @@ save(fig, 'fig12_court_model_compare.png')
 r_cf_fe = float(np.corrcoef(cf['index'], cf.pct)[0, 1]); pc1_corr = float(abs(np.corrcoef(P2[:, 0], cf.reindex(BIGC)['index'])[0, 1]))
 # 標準被告模擬
 grid = np.array([50, 100, 300, 1000, 3000, 10000, 30000, 100000], dtype=np.float64)
-std_df = pd.DataFrame([{**{c: 0 for c in BIN}, 'confess': 1, 'flag_simple': 1, 'amount_src': 'items', 'econ': '未載明', 'item_cat': '其他', 'log_amount': np.log10(a)} for a in grid])
+std_df = pd.DataFrame([{**{c: 0 for c in BIN + DETAIL}, 'confess': 1, 'flag_simple': 1, 'bare_hand': 1, 'amount_src': 'items', 'econ': '未載明', 'item_cat': '其他', 'log_amount': np.log10(a)} for a in grid])
 Xstd = ((build_X(std_df) - mu) / sd).astype(np.float32)
 curves = {}
 for c in BIGC:
@@ -290,7 +291,7 @@ ax = axes[1]
 ax.scatter(amt_all[mstd], days_all[mstd], s=6, color=GRAY, alpha=0.22, lw=0, label=f'條件相近的實際判決（{int(mstd.sum()):,} 筆）', zorder=1)
 act2 = binmed(amt_all[mstd.to_numpy()], days_all[mstd.to_numpy()], min_n=20); ax.plot(act2[:, 0], act2[:, 1], color=TEXT, lw=2.6, ls='--', label='實際判決中位數', zorder=3)
 g2 = np.logspace(1, np.log10(3e5), 40)
-sdf = pd.DataFrame([{**{c: 0 for c in BIN}, 'confess': 1, 'flag_simple': 1, 'amount_src': 'items', 'econ': '未載明', 'item_cat': '其他', 'log_amount': np.log10(a)} for a in g2])
+sdf = pd.DataFrame([{**{c: 0 for c in BIN + DETAIL}, 'confess': 1, 'flag_simple': 1, 'bare_hand': 1, 'amount_src': 'items', 'econ': '未載明', 'item_cat': '其他', 'log_amount': np.log10(a)} for a in g2])
 Xs2 = ((build_X(sdf) - mu) / sd).astype(np.float32); X2 = build_X(sdf)
 wc = df.court.value_counts().reindex(COURTS).fillna(0).to_numpy(); wc = wc / wc.sum()
 def court_avg(fn):   # 依各法院案件數加權平均（log 尺度）
@@ -320,9 +321,11 @@ for j, c in enumerate(BIN): GROUPS[c] = [2 + j]
 off = 2 + len(BIN)
 GROUPS['金額來源'] = list(range(off, off + len(SRC))); off += len(SRC)
 GROUPS['經濟狀況'] = list(range(off, off + len(ECON))); off += len(ECON)
-GROUPS['竊取標的'] = list(range(off, off + len(ITEMS)))
+GROUPS['竊取標的'] = list(range(off, off + len(ITEMS))); off += len(ITEMS)
+for j, c in enumerate(DETAIL): GROUPS[c] = [off + j]
 GROUPS['審理法院'] = 'court'
-LAB = {'recidivist': '累犯', 'recid_enhanced': '累犯加重', 'prior_theft': '竊盜前科', 'clean_record': '素行良好', 'settled': '和解/賠償', 'returned': '贓物發還',
+LAB = {'prior_exec': '前案入監執行', 'prior_merge': '前案合併執行', 'prior_other': '其他罪前案', 'continuous': '接續犯', 'multi_items': '偷多樣（附表）', 'bare_hand': '徒手', 'tool': '使用工具', 'recycle': '撿拾回收物', 'night': '夜間／凌晨', 'residence': '住處內', 'parking': '停車場／路邊', 'drug': '與毒品有關',
+       'recidivist': '累犯', 'recid_enhanced': '累犯加重', 'prior_theft': '竊盜前科', 'clean_record': '素行良好', 'settled': '和解/賠償', 'returned': '贓物發還',
        'confess': '坦承犯行', 'joint': '共同犯罪', 'foreigner': '外國人', 'disability': '身心障礙', 'elderly': '高齡', 'supermarket': '商店/超商',
        'vehicle': '交通工具', 'cash': '現金/錢包', 'flag_simple': '簡易程序', 'unemployed': '無業'}
 rng = np.random.default_rng(0); Xte, cte = Xs[te].copy(), cidx[te].copy(); Xte_tree = X_tree[te].copy()

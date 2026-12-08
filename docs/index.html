@@ -119,6 +119,8 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
     <h3>犯後態度</h3><div class="chips" id="g2"></div>
     <h3>犯罪情節</h3><div class="chips" id="g3"></div>
     <h3>被告特徵與程序</h3><div class="chips" id="g4"></div>
+    <h3>前案細節</h3><div class="chips" id="g5"></div>
+    <h3>行竊方式與地點</h3><div class="chips" id="g6"></div>
     <div style="margin-top:16px"><button class="reset" id="reset">恢復預設</button></div>
   </section>
 
@@ -127,7 +129,7 @@ button.reset { background: none; border: 1px solid var(--border); color: var(--t
 
     <div class="card" style="margin-top:16px" id="dayCard">
       <h2>最可能判幾天？（M6 天數分類模型）</h2>
-      <p class="note">上面的模型預測的是「平均刑度」；這個模型直接從法官常判的 <span id="dayK">–</span> 種天數中，估計每一種的機率。測試集上第一個就猜中的比例為 <b id="dayAcc">–</b>，前三個包含正確答案的比例為 <b id="dayTop3">–</b>。條件完全相同的案件，法官判的天數本來就會不同，所以完全猜中天數的上限約為兩成多。</p>
+      <p class="note">上面的模型預測的是「平均刑度」；這個模型直接從法官常判的 <span id="dayK">–</span> 種天數中，估計每一種的機率。測試集上第一個就猜中的比例為 <b id="dayAcc">–</b>，前三個包含正確答案的比例為 <b id="dayTop3">–</b>。條件相近的案件，法官判的天數本來就會不同，所以完全猜中天數的上限約為兩成多。</p>
       <div id="dayTop"></div>
     </div>
 
@@ -182,10 +184,13 @@ const FLAGS = {
   confess: ['坦承犯行', 2], settled: ['已和解／賠償', 2], returned: ['贓物已發還', 2],
   joint: ['共同犯罪', 3], supermarket: ['在商店／超商行竊', 3], vehicle: ['涉及交通工具', 3], cash: ['竊取現金／錢包', 3],
   foreigner: ['外國籍被告', 4], disability: ['身心障礙／精神狀況', 4], elderly: ['高齡被告', 4], unemployed: ['無業', 4], flag_simple: ['簡易判決程序', 4],
+  prior_exec: ['前案曾入監執行', 5], prior_merge: ['前案曾合併執行', 5], prior_other: ['有其他罪前案（酒駕、毒品等）', 5], drug: ['與毒品有關', 5],
+  continuous: ['接續多次下手', 6], multi_items: ['偷了多樣東西', 6], bare_hand: ['徒手', 6], tool: ['使用工具（剪刀、鉗子等）', 6], recycle: ['撿拾回收物／廢棄物', 6],
+  night: ['夜間或凌晨', 6], residence: ['在住處／住宅內', 6], parking: ['停車場／路邊', 6],
 };
 const SHORT = { 'M1 線性迴歸（含法院）': 'M1 線性迴歸', 'M2 交互作用迴歸': 'M2 交互作用迴歸', 'M3 LightGBM（調參）': 'M3 LightGBM', 'M4 ANN 集成（5 個模型）': 'M4 ANN 集成', 'M5 綜合集成': 'M5 綜合集成' };
 const HERO = [['M1 線性迴歸（含法院）', '--lin', '線性迴歸（NumPy）'], ['M4 ANN 集成（5 個模型）', '--ann', 'ANN 集成（PyTorch × 5）'], ['M5 綜合集成', '--ens', '綜合集成（推薦）']];
-const DEFAULTS = { amount: 1000, court: 'TPD', item: '其他', econ: '未載明', flags: { confess: 1, flag_simple: 1 }, cmp: 'M4 ANN 集成（5 個模型）', ptOn: true, ptScope: 'all' };
+const DEFAULTS = { amount: 1000, court: 'TPD', item: '其他', econ: '未載明', flags: { confess: 1, flag_simple: 1, bare_hand: 1 }, cmp: 'M4 ANN 集成（5 個模型）', ptOn: true, ptScope: 'all' };
 const PEN = ['罰金', '拘役', '有期徒刑'];
 const AMT_MIN = 10, AMT_MAX = 300000;
 let M, LGB, DAY, PTS;
@@ -202,7 +207,7 @@ const toDays = (r) => Math.max(0, Math.expm1(r));
 // ===== 特徵（與 src/05_model.py 相同）=====
 function rawX(amount, flags, econ, item) {
   const z = (Math.log10(amount) - M.la_mu) / M.la_sd;
-  return [z, z * z, ...M.bin.map(k => flags[k] ? 1 : 0), ...M.src.map(s => s === 'items' ? 1 : 0), ...M.econ.map(e => e === econ ? 1 : 0), ...M.items.map(i => i === item ? 1 : 0)];
+  return [z, z * z, ...M.bin.map(k => flags[k] ? 1 : 0), ...M.src.map(s => s === 'items' ? 1 : 0), ...M.econ.map(e => e === econ ? 1 : 0), ...M.items.map(i => i === item ? 1 : 0), ...M.detail.map(k => flags[k] ? 1 : 0)];
 }
 const stdX = (x) => x.map((v, i) => (v - M.mu[i]) / M.sd[i]);
 const onehot = (ci) => M.courts.map((_, j) => (j === ci ? 1 : 0));
@@ -303,7 +308,7 @@ function buildUI() {
   $('heroCards').innerHTML = HERO.map(([n, c, label], i) => `<div class="model ${i === 2 ? 'rec' : ''}" id="hero${i}"><div class="tag"><span class="swatch" style="background:var(${c})"></span>${label}</div>
     <div class="big"></div><div class="sub"></div><div class="verdict"></div><div class="probs"></div></div>`).join('');
   const ens = M.ensemble.map(n => SHORT[n]).join('、');
-  $('aboutText').innerHTML = `所有模型使用相同的 35 項案件特徵（log 金額、金額平方、16 項情狀、金額來源、經濟狀況 4 級、竊取標的 10 類）與審理法院，以 ${fmt(M.n_train)} 筆判決訓練，超參數一律以驗證集選擇。
+  $('aboutText').innerHTML = `所有模型使用相同的 ${M.mu.length} 項案件特徵（log 金額、金額平方、16 項情狀、金額來源、經濟狀況 4 級、竊取標的 10 類、12 項案件細節）與審理法院，以 ${fmt(M.n_train)} 筆判決訓練，超參數一律以驗證集選擇。
     <b>線性迴歸</b>以 NumPy 正規方程式求解；<b>交互作用迴歸</b>加入金額 × 情狀、金額 × 法院等 ${fmt(M.pairs.length + 35)} 個交互項並以 Ridge 正則化；<b>LightGBM</b> 為梯度提升樹，以隨機搜尋調參；
     <b>ANN</b> 以 PyTorch 訓練（隱藏層 ${M.anns[0].layers.map(l => l.b.length).join('-')}、法院 Embedding、多任務學習），<b>ANN 集成</b>為 5 個不同亂數種子的 ANN 平均；<b>綜合集成</b>為驗證集表現最好的 ${ens} 平均；<b>M6 天數分類模型</b>以 LightGBM 與 ANN 分類器直接估計每一種天數的機率。
     所有預測都在瀏覽器內以匯出的模型參數計算。`;

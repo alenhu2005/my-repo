@@ -18,10 +18,11 @@ ROOT = os.path.join(os.path.dirname(__file__), '..'); MOD = os.path.join(ROOT, '
 A = pickle.load(open(os.path.join(MOD, 'artifacts.pkl'), 'rb'))
 df = pd.read_parquet(os.path.join(ROOT, 'data', 'processed', 'clean.parquet')).reset_index(drop=True)
 BIN, SRC, ECON, ITEMS, COURTS = A['BIN'], A['SRC'], A['ECON'], A['ITEMS'], A['COURTS']
+DETAIL = A['DETAIL']
 tr, va, te = A['tr'], A['va'], A['te']
 la = df.log_amount.to_numpy(np.float64); z = (la - A['la_mu']) / A['la_sd']
 X = np.column_stack([z, z ** 2] + [df[c].astype(float).to_numpy() for c in BIN] + [(df.amount_src == s).to_numpy(float) for s in SRC] +
-                    [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS]).astype(np.float32)
+                    [(df.econ == e).to_numpy(float) for e in ECON] + [(df.item_cat == i).to_numpy(float) for i in ITEMS] + [df[c].astype(float).to_numpy() for c in DETAIL]).astype(np.float32)
 cidx = df.court.map({c: i for i, c in enumerate(COURTS)}).to_numpy(); C1 = np.eye(len(COURTS), dtype=np.float32)[cidx]
 Xs = ((X - A['mu']) / A['sd']).astype(np.float32); X_tree = np.column_stack([X, C1]).astype(np.float32)
 y = df.log_sent.to_numpy(np.float64); yc = df.pen_class.to_numpy()
