@@ -1,0 +1,307 @@
+{
+ "scrape": {
+  "file": "src/01_scrape.py",
+  "first": 51,
+  "last": 73,
+  "marks": [
+   56,
+   60,
+   62,
+   63,
+   71
+  ],
+  "title": "01_scrape.py　第 51–73 行"
+ },
+ "regex": {
+  "file": "src/02_parse.py",
+  "first": 68,
+  "last": 84,
+  "marks": [
+   68,
+   74,
+   77,
+   79,
+   82
+  ],
+  "title": "02_parse.py　第 68–84 行"
+ },
+ "cn2num": {
+  "file": "src/textnum.py",
+  "first": 39,
+  "last": 60,
+  "marks": [
+   43,
+   49,
+   52,
+   60
+  ],
+  "title": "textnum.py　第 39–60 行"
+ },
+ "cn2num_small": {
+  "file": "src/textnum.py",
+  "first": 17,
+  "last": 36,
+  "marks": [
+   17,
+   26,
+   29,
+   35
+  ],
+  "title": "textnum.py　第 17–36 行"
+ },
+ "amount": {
+  "file": "src/02_parse.py",
+  "first": 103,
+  "last": 115,
+  "marks": [
+   103,
+   105,
+   107,
+   113,
+   115
+  ],
+  "title": "02_parse.py　第 103–115 行"
+ },
+ "amount2": {
+  "file": "src/02_parse.py",
+  "first": 134,
+  "last": 147,
+  "marks": [
+   135,
+   137,
+   140
+  ],
+  "title": "02_parse.py　第 134–147 行"
+ },
+ "recid": {
+  "file": "src/02_parse.py",
+  "first": 193,
+  "last": 198,
+  "marks": [
+   193,
+   195,
+   196,
+   198
+  ],
+  "title": "02_parse.py　第 193–198 行"
+ },
+ "funnel": {
+  "file": "src/03_clean.py",
+  "first": 13,
+  "last": 31,
+  "marks": [
+   13,
+   16,
+   23,
+   26,
+   28
+  ],
+  "title": "03_clean.py　第 13–31 行"
+ },
+ "convert": {
+  "file": "src/03_clean.py",
+  "first": 33,
+  "last": 46,
+  "marks": [
+   34,
+   37,
+   42,
+   45,
+   46
+  ],
+  "title": "03_clean.py　第 33–46 行"
+ },
+ "features": {
+  "file": "src/05_model.py",
+  "first": 39,
+  "last": 46,
+  "marks": [
+   40,
+   41,
+   43,
+   45
+  ],
+  "title": "05_model.py　第 39–46 行"
+ },
+ "split": {
+  "file": "src/05_model.py",
+  "first": 50,
+  "last": 56,
+  "marks": [
+   51,
+   53,
+   54,
+   55
+  ],
+  "title": "05_model.py　第 50–56 行"
+ },
+ "linear": {
+  "file": "src/05_model.py",
+  "first": 75,
+  "last": 88,
+  "marks": [
+   77,
+   79,
+   83,
+   88
+  ],
+  "title": "05_model.py　第 75–88 行"
+ },
+ "inter": {
+  "file": "src/05_model.py",
+  "first": 93,
+  "last": 105,
+  "marks": [
+   93,
+   96,
+   100,
+   102
+  ],
+  "title": "05_model.py　第 93–105 行"
+ },
+ "lgb": {
+  "file": "src/05_model.py",
+  "first": 113,
+  "last": 126,
+  "marks": [
+   113,
+   119,
+   120,
+   121,
+   125
+  ],
+  "title": "05_model.py　第 113–126 行"
+ },
+ "ann": {
+  "file": "src/05_model.py",
+  "first": 134,
+  "last": 149,
+  "marks": [
+   140,
+   143,
+   145,
+   149
+  ],
+  "title": "05_model.py　第 134–149 行"
+ },
+ "train": {
+  "file": "src/05_model.py",
+  "first": 153,
+  "last": 167,
+  "marks": [
+   155,
+   162,
+   163,
+   164
+  ],
+  "title": "05_model.py　第 153–167 行"
+ },
+ "fit": {
+  "file": "src/05_model.py",
+  "first": 174,
+  "last": 190,
+  "marks": [
+   176,
+   178,
+   179,
+   186,
+   189
+  ],
+  "title": "05_model.py　第 174–190 行"
+ },
+ "search": {
+  "file": "src/05_model.py",
+  "first": 196,
+  "last": 207,
+  "marks": [
+   196,
+   199,
+   201,
+   207
+  ],
+  "title": "05_model.py　第 196–207 行"
+ },
+ "ensemble": {
+  "file": "src/05_model.py",
+  "first": 215,
+  "last": 231,
+  "marks": [
+   216,
+   222,
+   230,
+   231
+  ],
+  "title": "05_model.py　第 215–231 行"
+ },
+ "day": {
+  "file": "src/05e_day_model.py",
+  "first": 39,
+  "last": 96,
+  "marks": [
+   40,
+   41,
+   42,
+   96
+  ],
+  "title": "05e_day_model.py　第 39–96 行"
+ },
+ "ols": {
+  "file": "src/04_analysis.py",
+  "first": 113,
+  "last": 116,
+  "marks": [
+   113,
+   114,
+   116
+  ],
+  "title": "04_analysis.py　第 113–116 行"
+ },
+ "eb": {
+  "file": "src/04b_extra.py",
+  "first": 313,
+  "last": 318,
+  "marks": [
+   313,
+   314,
+   315,
+   316
+  ],
+  "title": "04b_extra.py　第 313–318 行"
+ },
+ "boot": {
+  "file": "src/05b_model_figs.py",
+  "first": 161,
+  "last": 202,
+  "marks": [
+   161,
+   162,
+   163,
+   202
+  ],
+  "title": "05b_model_figs.py　第 161–202 行"
+ },
+ "perm": {
+  "file": "src/05b_model_figs.py",
+  "first": 335,
+  "last": 346,
+  "marks": [
+   337,
+   338,
+   343,
+   346
+  ],
+  "title": "05b_model_figs.py　第 335–346 行"
+ },
+ "web": {
+  "file": "docs/index.html",
+  "first": 226,
+  "last": 237,
+  "marks": [
+   227,
+   228,
+   232,
+   235
+  ],
+  "title": "docs/index.html　第 226–237 行"
+ }
+}

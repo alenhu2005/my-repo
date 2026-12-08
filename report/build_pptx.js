@@ -46,17 +46,199 @@ pres.defineSlideMaster({ title: 'CONTENT', background: { color: HEX.lt1 }, margi
   ] });
 
 let secName = '';
+let pendingCode = null;   // 上一張概念頁對應、待插入的程式碼頁
+function flushCode() { const q = pendingCode; pendingCode = null; if (q) q.forEach(a => codeSlide(...a)); }
 function section(title, sub) {
+  flushCode();
   secName = title; pres.addSection({ title });
   const s = pres.addSlide({ masterName: 'SECTION', sectionTitle: secName });
   s.addText(title, { placeholder: 'title' }); if (sub) s.addText(sub, { placeholder: 'body' });
   return s;
 }
-function content(title) {
+function rawContent(title) {
   const s = pres.addSlide({ masterName: 'CONTENT', sectionTitle: secName });
   s.addText(title, { placeholder: 'title' });
   return s;
 }
+function content(title) {
+  flushCode();
+  const s = rawContent(title);
+  if (CODE[title]) { pendingCode = CODE[title]; usedCode.add(title); }
+  return s;
+}
+// ---------- 程式碼頁：左邊是真實程式碼截圖（report/code_shots.py 產生），右邊逐行說明 ----------
+const CS = JSON.parse(fs.readFileSync(path.join(L.OUT, 'code_shots.json'), 'utf8'));
+const CIRC = '①②③④⑤⑥⑦';
+function codeSlide(title, key, items, lead) {
+  const m = CS[key];
+  if (!m) throw new Error('沒有程式碼截圖：' + key);
+  if (items.length !== m.marks.length) throw new Error(`${key}：說明 ${items.length} 條，但截圖標了 ${m.marks.length} 行`);
+  const s = rawContent(title), file = `code_${key}.png`;
+  const d = sizeOf(fs.readFileSync(path.join(FIG, file))), ratio = d.height / d.width;
+  const rich = (items_) => items_.map(([i, t], k) => [
+    { text: `${CIRC[i]} 第 ${m.marks[i]} 行`, options: { bold: true, color: HEX.accent1, breakLine: true, paraSpaceAfter: 2 } },
+    { text: t, options: { color: HEX.dk1, breakLine: k < items_.length - 1, paraSpaceAfter: 10 } }]).flat();
+  const idx = items.map((t, i) => [i, t]);
+  const wideH = CW * ratio;
+  if (wideH <= 3.6) {
+    // 寬而短的程式碼：整頁寬度放在上方，說明分兩欄放在下方
+    s.addImage({ path: path.join(FIG, file), x: MX, y: 1.3, w: CW, h: wideH, altText: `程式碼截圖：${m.title}`, objectName: file });
+    let y = 1.3 + wideH + 0.25;
+    if (lead) { para(s, `**${lead}**`, MX, y, CW, 0.4, 15); y += 0.5; }
+    const half = Math.ceil(idx.length / 2), cw = (CW - 0.4) / 2;
+    [idx.slice(0, half), idx.slice(half)].forEach((col, c) => {
+      if (col.length) s.addText(rich(col), { x: MX + c * (cw + 0.4), y, w: cw, h: 6.85 - y, fontSize: 14, valign: 'top', fontFace: FONT, isTextBox: true, margin: 0 });
+    });
+  } else {
+    // 較長的程式碼：放左邊，說明放右邊
+    let bw = 8.1, bh = bw * ratio; if (bh > 5.5) { bh = 5.5; bw = bh / ratio; }
+    s.addImage({ path: path.join(FIG, file), x: MX, y: 1.3, w: bw, h: bh, altText: `程式碼截圖：${m.title}`, objectName: file });
+    const box = { x: MX, w: bw };
+    const x = box.x + box.w + 0.35, w = W - MX - x; let y = 1.3;
+    if (lead) {
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h: 0.95, fill: { color: HEX.lt2 }, line: { color: HEX.lt2 }, rectRadius: 0.08, objectName: 'code-lead' });
+      para(s, lead, x + 0.18, y + 0.12, w - 0.36, 0.75, 14); y += 1.15;
+    }
+    s.addText(rich(idx), { x, y, w, h: 6.85 - y, fontSize: 14, valign: 'top', fontFace: FONT, isTextBox: true, margin: 0 });
+  }
+  note(s, `程式碼截圖取自 ${m.file} 第 ${m.first}–${m.last} 行。依編號說明每一個重點行。`);
+}
+const usedCode = new Set();
+// 概念頁標題 → 緊接其後的程式碼頁：[頁標題, 截圖代號, 逐行說明, 開頭一句（可省略）]
+const CODE = {
+  '網路爬蟲：讓程式代替我們點網頁': [['程式碼：送出查詢', 'scrape', [
+    '先取得表單的隱藏通行碼（__VIEWSTATE 等），沒有它伺服器不接受查詢',
+    '查詢條件：案由「竊盜」、主文「犯竊盜罪」；離島法院主文沒有索引，留空改用案由',
+    '用 POST 送出整份表單，最多等 40 秒；失敗會自動重試，最多 5 次',
+    '用正規表示式從回應中抓出查詢結果代碼 q，之後用它翻頁',
+    '讀出「共 N 筆」；只有一頁時網頁不顯示，改數連結數量（第 73 行）']]],
+  '正規表示式：文字的「搜尋規則」': [['程式碼：從主文抓出刑度', 'regex', [
+    '「處有期徒刑 X 年 Y 月」：兩個括號分別抓年、月；%s 會換成數字規則，國字或阿拉伯數字都能比對',
+    '「處拘役 X 日」：抓出天數',
+    '「處罰金 X 元」：「新臺幣」可有可無',
+    '三種刑度只取第一個符合的，交給 cn2num() 轉成數字',
+    '「以新臺幣 X 元折算壹日」：記下易科罰金或易服勞役的標準']]],
+  '國字數字轉換：cn2num()': [
+    ['程式碼：cn2num() 主程式', 'cn2num', [
+      '全形數字轉半形，「万」統一成「萬」',
+      '有「億」就切開：億前面那段交給 _small() 計算，再乘 1 億',
+      '同樣用「萬」切開，萬前面那段乘 1 萬',
+      '最後加上萬以下的部分，回傳結果'], '把「1萬2,000」「壹萬貳仟」這類寫法轉成數字'],
+    ['程式碼：_small() 處理萬以下的部分', 'cn2num_small', [
+      '整段都是阿拉伯數字（例如 2,000）就直接轉換',
+      '遇到國字數字（壹、貳……）先記下來',
+      '遇到單位（十、百、千）：剛記下的數字乘上單位加進總和；「十五」前面沒有數字就當 1',
+      '最後剩下的個位數也加進去'], '例：「貳仟伍佰」= 2 × 1000 + 5 × 100 = 2,500']],
+  '最難的一步：抽出「竊取金額」': [
+    ['程式碼：找出所有候選金額', 'amount', [
+      '先刪掉判決最後附錄的法條，避免「50 萬元以下罰金」被當成金額',
+      '找「價值／合計／現金」等關鍵字後面 14 字內的「X 元」',
+      '金額前 12 個字出現罰金、賠償、和解等字就跳過',
+      '屬於「合計、總計」的放進總額清單',
+      '其他的放進各項清單']],
+    ['程式碼：三層優先順序', 'amount2', [
+      '有總額：取總額與「各項去重加總」中較大的',
+      '沒有總額：相同數字只算一次（set），再加總',
+      '兩者都沒有：改用主文的「犯罪所得 X 元」'], '總額 → 各項加總 → 主文沒收金額']],
+  '情狀旗標：16 個「是／否」欄位': [['程式碼：判斷累犯（否定語境規則）', 'recid', [
+    '主文寫到「累犯」，一定是累犯',
+    '全文出現「構成累犯、論以累犯」等肯定說法',
+    '否定說法：「不構成累犯」「累犯……云云」「未主張累犯」等',
+    '主文有累犯，或「有肯定說法而且沒有否定說法」，才算累犯'], '避免把「不構成累犯」誤判成累犯']],
+  '排除條件：清洗漏斗': [['程式碼：一步一步排除', 'funnel', [
+    'step() 是共用函式：給它名稱與條件，就留下符合的資料',
+    'df[mask] 只保留條件為 True 的列，並記下刪了幾筆（漏斗圖的數字）',
+    '~ 代表「不是」：排除加重竊盜',
+    '只留單一被告、單一罪',
+    '排除適用舊法的判決']]],
+  '缺失值與極端值': [['程式碼：刑度換算、極端值與 log', 'convert', [
+    '易服勞役標準：判決寫 1,000～3,000 元就用它，否則用 1,000 元',
+    '換算成日：徒刑 × 30、拘役直接用、罰金 ÷ 折算標準',
+    '金額最高的 0.5% 當成極端值刪除',
+    '金額取 log₁₀',
+    '刑度取 log(1 + 日數)']]],
+  'One-hot 編碼與 Embedding：把「類別」變成數字': [['程式碼：組合特徵矩陣', 'features', [
+    '先算 log 金額的平均與標準差',
+    'z = (x − 平均) ÷ 標準差，金額平方項也用 z 計算',
+    'one-hot：(df.econ == e) 讓每一種經濟狀況成為一欄 0/1',
+    '法院 one-hot：用單位矩陣 np.eye，依法院編號取出對應的列']]],
+  '切分資料：練習題、模擬考、正式考試': [['程式碼：切分與標準化', 'split', [
+    '用固定種子 42 把全部案件隨機排列',
+    '前 70% 訓練集、接著 15% 驗證集、最後 15% 測試集',
+    '平均與標準差只用訓練集 X[tr] 計算',
+    '再用同一組數字標準化全部資料，避免資料洩漏']]],
+  'M1 線性迴歸：找一條最接近資料的線': [['程式碼：NumPy 手寫線性迴歸與 softmax', 'linear', [
+    '正規方程式 (AᵀA + λI)β = Aᵀy；用 solve 解方程組，比直接求反矩陣穩定',
+    'softmax：把三個分數變成加起來等於 1 的機率（先減最大值避免溢位）',
+    '梯度下降：依「預測機率 − 正確答案」修正權重，再加 L2 懲罰',
+    '只用訓練集 A[tr] 求出刑度係數與刑種權重']]],
+  'M2 交互作用迴歸與 Ridge 正則化': [['程式碼：交互作用與 λ 選擇', 'inter', [
+    '列出所有兩兩配對，例如（金額, 累犯）',
+    '每一對相乘，成為新的「交互作用」特徵',
+    'Ridge 的 λ 試 1、10、100、1000 四種',
+    '留下驗證集 MAE 最小的 λ']]],
+  'M3 LightGBM：一連串的是非題': [['程式碼：LightGBM 隨機搜尋', 'lgb', [
+    '超參數候選值：葉節點數、學習率、每葉最少樣本……',
+    '驗證誤差 100 輪沒改善就停，決定要種幾棵樹',
+    '隨機搜尋 16 次',
+    '每次從每個超參數的候選值中隨機挑一個',
+    '依驗證集 MAE 排序，取最好的一組']]],
+  '把神經元疊成網路：ANN 架構': [['程式碼：PyTorch 網路定義', 'ann', [
+    '法院 Embedding：每個法院對應一組可學習的向量',
+    '每一層：Linear → BatchNorm → ReLU → Dropout',
+    '兩個輸出頭：刑度（1 個數字）、刑種（3 個分數）',
+    '案件特徵與法院向量串接（cat）後送進共用主幹']]],
+  'ANN 怎麼學習？損失函數與梯度下降': [['程式碼：一個 epoch 的訓練', 'train', [
+    '訓練時每個 epoch 打亂案件順序',
+    '損失 = 刑度的 MSE + λ × 刑種的交叉熵',
+    '三步驟：清空梯度 → 反向傳播算梯度 → 更新權重',
+    '驗證分數固定 λ = 0.5，不同設定才能公平比較']]],
+  '避免「死背」：防止過度擬合': [['程式碼：訓練迴圈與 early stopping', 'fit', [
+    '固定亂數種子，結果可以重現',
+    'AdamW 優化器：學習率與 weight decay 來自超參數',
+    '驗證誤差 3 個 epoch 沒進步，學習率減半',
+    '驗證誤差創新低就存檔，只保留最好的一版',
+    '連續 patience 次沒進步就提前停止']]],
+  '超參數搜尋：模型的設定怎麼挑？': [['程式碼：ANN 隨機搜尋', 'search', [
+    '7 個超參數的候選值',
+    '隨機抽 24 組設定',
+    '搜尋時最多 60 個 epoch、6 次沒進步就停，節省時間',
+    '依驗證集 loss 排序，第一名就是最佳設定']]],
+  '集成：多問幾個人，再取平均': [['程式碼：M4 與 M5 集成', 'ensemble', [
+    '同一組最佳設定，用 5 個亂數種子各訓練一次',
+    '5 個網路的預測取平均 → M4 ANN 集成',
+    'M1～M4 依驗證集 MAE 排序，取前 3 名',
+    '前 3 名的預測再平均 → M5 綜合集成']]],
+  '猜「平均」和猜「最可能」不一樣': [['程式碼：M6 天數分類', 'day', [
+    '訓練集中出現 30 次以上的刑度當作類別',
+    '每件案件對應到最接近的類別（在 log 尺度比距離）',
+    '準確率：機率最高的天數與實際天數相同才算對',
+    'LightGBM 與 ANN 的機率各占一半']]],
+  '差 0.45 日是真的嗎？Bootstrap 與信賴區間': [['程式碼：Bootstrap 與 Wilcoxon 檢定', 'boot', [
+    '每件測試案件，兩個模型各錯幾天',
+    '有放回地重抽 5,445 件、算平均差距，重複 2,000 次',
+    'Wilcoxon 檢定：逐案比較兩個模型的誤差',
+    '2,000 個結果的第 2.5% 與 97.5% → 95% 信賴區間']]],
+  '置換重要度：哪個條件最影響預測？': [['程式碼：置換重要度', 'perm', [
+    '每個特徵重複打亂 3 次取平均，結果更穩定',
+    '產生一組隨機的排列順序',
+    '只把這一欄換成打亂後的值，其他欄不動',
+    '打亂後的誤差 − 原本的誤差 = 重要度']]],
+  '第二步：控制案件條件後，再比較法院': [['程式碼：法院固定效果迴歸', 'ols', [
+    '基準模型：只用案件條件（ctrl：金額、累犯、和解……）與年度',
+    '加入 C(court)：每個法院有自己的截距，也就是「法院加減分」；HC1 為穩健標準誤',
+    'F 檢定（ANOVA）：加入法院後，解釋力是否顯著提升'], '比較「有法院」與「沒有法院」兩個模型']],
+  '法官量刑偏離排行': [['程式碼：經驗貝氏收縮', 'eb', [
+    'σ²：同一位法官的案件之間差多少',
+    'τ²：法官之間真正的差異（扣掉抽樣誤差）',
+    '收縮比例 = τ² ÷ (τ² + σ²/n)：案件數 n 越少，比例越小',
+    '法官的偏離 × 收縮比例 = 收縮後的估計'], '案件少的法官，估計值往平均拉近']],
+  '網頁怎麼運作？': [['程式碼：瀏覽器裡的模型（JavaScript）', 'web', [
+    'ANN：案件特徵接上法院向量',
+    '每層 Linear → BatchNorm → ReLU，和 PyTorch 的計算完全相同',
+    '走訪一棵決策樹：和門檻比較，往左或往右，直到葉節點',
+    'LightGBM 刑種：第 i 棵樹屬於第 i % 3 類，加總後再 softmax']]],
+};
 function img(s, file, x, y, maxW, maxH, alt) {
   const fp = path.join(FIG, file); const d = sizeOf(fs.readFileSync(fp));
   let w = maxW, h = w * d.height / d.width;
@@ -757,6 +939,7 @@ table(s, ['名詞', '意思'], [
   ['超參數', '訓練前由人設定的選項，例如層數、學習率'], ['集成', '多個模型的預測取平均'], ['p 值', '差距只是巧合的機率；小於 0.05 稱為顯著'], ['信賴區間', '真正數值可能落在的範圍'],
 ], MX, 1.45, CW, [2.6, 9.53], 15, 0.6);
 
+flushCode();
 s = pres.addSlide({ masterName: 'SECTION', sectionTitle: secName });
 s.addText('謝謝聆聽', { placeholder: 'title' }); s.addText('Q & A', { placeholder: 'body' });
 s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 10.15, y: 4.55, w: 2.45, h: 2.45, fill: { color: 'FFFFFF' }, line: { color: 'FFFFFF' }, rectRadius: 0.08 });
@@ -764,6 +947,9 @@ s.addImage({ path: path.join(FIG, 'qr_web.png'), x: 10.27, y: 4.67, w: 2.21, h: 
 s.addText([{ text: '線上量刑預測器　', options: { color: 'FFFFFF' } }, { text: WEB_URL, options: { hyperlink: { url: WEB_URL, tooltip: '開啟量刑預測器' }, color: HEX.accent1 } }],
   { x: 0.9, y: 6.45, w: 9.0, h: 0.45, fontSize: 14, isTextBox: true, margin: 0, fontFace: FONT });
 
+flushCode();
+const missing = Object.keys(CODE).filter(t => !usedCode.has(t));
+if (missing.length) throw new Error('找不到概念頁標題：' + missing.join('、'));
 const out = path.join(L.OUT, `期末報告簡報_竊盜量刑分析_${VER}.pptx`);
 // pptxgenjs 會替同一段落中的每段文字各寫一個 <a:pPr>，後面的會以「無項目符號」蓋掉第一個；只保留每段落的第一個 <a:pPr>
 async function fixParagraphs(file) {

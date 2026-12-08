@@ -11,3 +11,4 @@ __pycache__/
 models/*.pt
 models/*.pkl
 models/*.txt
+report/code_html/

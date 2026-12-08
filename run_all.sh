@@ -16,5 +16,6 @@ python3 07_preprocess.py
 python3 09_validate_system.py
 cd ../report
 export NODE_PATH=$PWD/node_modules:/usr/local/lib/node_modules_global
+python3 code_shots.py && node code_shots.js   # 簡報用程式碼截圖（行號取自目前的原始碼）
 for v in 0 1; do NAMED=$v node build_docx.js; NAMED=$v node build_pptx.js; done
 cd ../src && python3 10_update_readme.py
